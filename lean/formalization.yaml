@@ -14,9 +14,9 @@ classification:
   - math.CO
   - cs.LO
   msc2020:
-  - 06E30
-  - 03B35
-  - 68V15
+  - "06E30"
+  - "03B35"
+  - "68V15"
 sources:
 - title: Zero-Float Farkas Certificates, Exact Krawtchouk Bounds & Standalone Lean 4.35.0 Archive for C_37a
   authors:
