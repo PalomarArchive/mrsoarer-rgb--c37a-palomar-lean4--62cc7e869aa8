@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+# SPDX-License-Identifier: Apache-2.0
+version: v0.4
+project:
+  name: Exact Boolean Mobius Extrapolation, GCD Tightening, and Packed-Limb Integer Farkas Soundness for C_37a
+  description: Standalone zero-Mathlib Lean 4.35.0 formalization establishing the complete finite proof engine used across the C_37a Boolean degree-sensitivity frontier archive: binomial Mobius inversion identity, exact degree-d Mobius extrapolation for n <= 14 and d <= 5, integer GCD constraint tightening soundness, packed 64-bit-limb integer Farkas refutation soundness (leaf, tree, fast tree, and split tree variants), exact Kushilevitz (6, 3) sharpness control, and a tampered-certificate rejection control. Every theorem is fully self-contained and mechanically verified inside Lean 4.35.0 with zero external imports, zero sorry, zero native_decide, and standard kernel axioms only.

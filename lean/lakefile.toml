@@ -1,0 +1,13 @@
+name = "c37a_palomar_lean4"
+version = "1.0.0"
+defaultTargets = ["PalomarSolution"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "PalomarChallenge"
+
+[[lean_lib]]
+name = "PalomarSolution"

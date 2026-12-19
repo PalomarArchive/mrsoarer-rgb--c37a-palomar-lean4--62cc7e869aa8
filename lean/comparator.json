@@ -1,0 +1,21 @@
+{
+  "challenge_module": "PalomarChallenge",
+  "solution_module": "PalomarSolution",
+  "theorem_names": [
+    "R4C37a.binom_mobius_id",
+    "R4C37a.degree_mobius_extrapolation",
+    "R4C37a.gcd_tighten_sound",
+    "R4C37a.farkas_leaf_unsat",
+    "R4C37a.farkas_tree_unsat",
+    "R4C37a.farkas_tree_unsat_fast",
+    "R4C37a.farkas_tree_unsat_fast_split",
+    "R4C37a.control_kushilevitz_6_3_exact",
+    "R4C37a.control_tamper_farkas_rejected"
+  ],
+  "definition_names": [],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ]
+}
