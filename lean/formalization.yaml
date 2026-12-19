@@ -3,4 +3,118 @@
 version: v0.4
 project:
   name: Exact Boolean Mobius Extrapolation, GCD Tightening, and Packed-Limb Integer Farkas Soundness for C_37a
-  description: Standalone zero-Mathlib Lean 4.35.0 formalization establishing the complete finite proof engine used across the C_37a Boolean degree-sensitivity frontier archive: binomial Mobius inversion identity, exact degree-d Mobius extrapolation for n <= 14 and d <= 5, integer GCD constraint tightening soundness, packed 64-bit-limb integer Farkas refutation soundness (leaf, tree, fast tree, and split tree variants), exact Kushilevitz (6, 3) sharpness control, and a tampered-certificate rejection control. Every theorem is fully self-contained and mechanically verified inside Lean 4.35.0 with zero external imports, zero sorry, zero native_decide, and standard kernel axioms only.
+  description: Standalone zero-Mathlib Lean 4.35.0 formalization establishing the complete finite proof engine used across the C_37a Boolean degree-sensitivity frontier archive. Every compared declaration is fully self-contained inside Lean 4.35.0 with zero external imports, zero sorry, zero native_decide, and standard kernel axioms only (propext, Classical.choice, Quot.sound). Includes the binomial Mobius inversion identity, exact degree-d Mobius extrapolation for n <= 14 and d <= 5, integer GCD constraint tightening soundness, packed 64-bit-limb integer Farkas refutation soundness (leaf, tree, fast tree, and split tree variants), exact Kushilevitz (6, 3) sharpness control, and a tampered-certificate rejection control.
+  authors:
+  - Reid Ryo Kawane
+  responsible_maintainers:
+  - Reid Ryo Kawane
+  license: Apache-2.0
+classification:
+  arxiv:
+  - math.CO
+  - cs.LO
+  msc2020:
+  - 06E30
+  - 03B35
+  - 68V15
+sources:
+- title: Zero-Float Farkas Certificates, Exact Krawtchouk Bounds & Standalone Lean 4.35.0 Archive for C_37a
+  authors:
+  - Reid Ryo Kawane
+  id: https://github.com/mrsoarer-rgb/c37a-deg19-transitive-lean4
+  type: other
+  location: lean/R4C37a/MobiusAndFarkas.lean
+  relationship: formalizes
+  author_endorsement: participated
+  note: Clean Palomar-packaged standalone module extracted directly from the C_37a v3/v4 Lean 4.35.0 archive with zero external imports.
+- title: 'Optimization Constants in Mathematics: C_37a (Boolean degree-sensitivity exponent)'
+  authors:
+  - Terence Tao
+  id: https://github.com/teorth/optimizationproblems/blob/main/constants/37a.md
+  type: other
+  relationship: background
+  author_endorsement: not-contacted
+  note: Problem definition and context for the degree-sensitivity frontier beating Kushilevitz's (6, 3) construction.
+status:
+  scope: Standalone zero-Mathlib Lean 4.35.0 formalization (zero imports, zero sorry, zero native_decide, standard kernel axioms only) proving all 9 compared finite/algebraic declarations completely inside Lean 4.35.0 with no informal bridge.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms:
+  - Classical.choice
+  - Quot.sound
+  - propext
+  main_results:
+  - declaration: R4C37a.binom_mobius_id
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms: []
+    comparator_config: comparator.json
+  - declaration: R4C37a.degree_mobius_extrapolation
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Classical.choice
+    - Quot.sound
+    comparator_config: comparator.json
+  - declaration: R4C37a.gcd_tighten_sound
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Quot.sound
+    comparator_config: comparator.json
+  - declaration: R4C37a.farkas_leaf_unsat
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Quot.sound
+    comparator_config: comparator.json
+  - declaration: R4C37a.farkas_tree_unsat
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Quot.sound
+    comparator_config: comparator.json
+  - declaration: R4C37a.farkas_tree_unsat_fast
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Quot.sound
+    comparator_config: comparator.json
+  - declaration: R4C37a.farkas_tree_unsat_fast_split
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Quot.sound
+    comparator_config: comparator.json
+  - declaration: R4C37a.control_kushilevitz_6_3_exact
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Classical.choice
+    - Quot.sound
+    comparator_config: comparator.json
+  - declaration: R4C37a.control_tamper_farkas_rejected
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms: []
+    comparator_config: comparator.json
+automation:
+  methods:
+  - method: manual
+    prompting_notes: Reid Ryo Kawane directed the C_37a archive, selected the self-contained Mobius and Farkas engine for Palomar registration, and audited verification receipts.
+  - method: agent
+    models:
+    - Gemini (Antigravity)
+    framework: Antigravity
+    tool_setup: Zero-Mathlib Lean 4.35.0 packaged into distinct PalomarChallenge and PalomarSolution modules.
+  notes: AI-assisted formalization and packaging under human direction and audit; all 9 compared declarations compile with zero external imports, zero sorry, zero native_decide, and standard axioms only.
+review:
+  status: self-assessed
+  notes: Not externally peer reviewed. Verified locally via Lean 4.35.0 lake build (PalomarSolution 0 errors, 0 warnings, 0 sorry).
