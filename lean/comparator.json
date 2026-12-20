@@ -10,7 +10,13 @@
     "R4C37a.farkas_tree_unsat_fast",
     "R4C37a.farkas_tree_unsat_fast_split",
     "R4C37a.control_kushilevitz_6_3_exact",
-    "R4C37a.control_tamper_farkas_rejected"
+    "R4C37a.control_tamper_farkas_rejected",
+    "R4C37a.deg4_m9_z2_le_one_poly",
+    "R4C37a.h9_sharpness_exists",
+    "R4C37a.c19_krawtchouk_table_exact",
+    "R4C37a.c19_krawtchouk_only_two_profiles",
+    "R4C37a.c19_p_card_and_n_bounds",
+    "R4C37a.control_c19_tamper_slack8_admits_p4"
   ],
   "definition_names": [],
   "permitted_axioms": [

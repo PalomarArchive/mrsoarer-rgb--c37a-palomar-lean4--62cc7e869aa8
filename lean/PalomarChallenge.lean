@@ -1,5 +1,5 @@
 /-
-  PalomarSolution.lean
+  PalomarChallenge.lean
   Standalone zero-Mathlib Lean 4.35.0 formalization of exact Boolean Möbius
   degree extrapolation, GCD row tightening, and packed-limb integer Farkas
   refutation soundness for C_37a (degree–sensitivity frontier).
@@ -380,5 +380,166 @@ theorem control_tamper_farkas_rejected :
       .node ⟨false, 0, 1, 1, 0⟩ (.node ⟨false, -1, 1, 0, 1⟩ .empty .empty) .empty
     checkLeaf rows 1 0 0 (.one 0 (-1)) = false ∧
     checkLeaf rows 1 0 0 (.one 0 1) = false := by sorry
+
+
+/-! ## Unsymmetrized 9-Bit Degree-4 Missing-Pair Extremality (`z_2(f) ≤ 1`, sharp at `H_9`) -/
+
+/-- **Main Unsymmetrized Theorem (`z_2(f) ≤ 1` on `{0,1}^9`):**
+For EVERY Boolean function `f : {0,1}^9 → {0,1}` (with NO symmetry assumption) satisfying
+`f(0) = 0`, `f(e_i) = 1` for all `i ∈ {0..8}` (sensitivity 9), and multilinear degree `≤ 4`,
+it is IMPOSSIBLE for two distinct unordered coordinate pairs `{a, b} ≠ {c, d}` to both be
+absent from all degree-4 multilinear monomials of `f`. Proved in `PalomarSolution` via exact
+integer dual certificates over the Boolean-lattice Möbius transform plus symbolic `S_9`
+coordinate-swap symmetry. -/
+theorem deg4_m9_z2_le_one_poly
+    (f : Nat → Int) (coef : Fin 512 → Int)
+    (hbool : ∀ m < 512, f m = 0 ∨ f m = 1)
+    (hf0 : f 0 = 0)
+    (hfe : ∀ i : Fin 9, f (2 ^ i.val) = 1)
+    (hdeg : ∀ s : Fin 512, 4 < popcountN 9 s.val → coef s = 0)
+    (heval : ∀ x < 512, f x = finSumInt (fun s : Fin 512 => if isSubmaskN 9 s.val x then coef s else 0))
+    (a b c d : Fin 9) (hab : a ≠ b) (hcd : c ≠ d)
+    (hne : ¬ ((a = c ∧ b = d) ∨ (a = d ∧ b = c)))
+    (hmiss1 : ∀ s : Fin 512, popcountN 9 s.val = 4 →
+        s.val.testBit a.val = true → s.val.testBit b.val = true → coef s = 0)
+    (hmiss2 : ∀ s : Fin 512, popcountN 9 s.val = 4 →
+        s.val.testBit c.val = true → s.val.testBit d.val = true → coef s = 0) :
+    False := by sorry
+
+/-- **Sharpness Witness (`z_2 = 1` is exact on `{0,1}^9`):**
+There exists a degree-≤4 Boolean function on `{0,1}^9` with `f(0) = 0` and `f(e_i) = 1` for all
+`i ∈ {0..8}` (sensitivity 9) whose degree-4 multilinear monomials miss `{0, 1}` while
+containing every other distinct unordered pair `{c, d} ≠ {0, 1}`. -/
+theorem h9_sharpness_exists :
+    ∃ (f : Nat → Int) (coef : Fin 512 → Int),
+      (∀ m < 512, f m = 0 ∨ f m = 1) ∧
+      f 0 = 0 ∧
+      (∀ i : Fin 9, f (2 ^ i.val) = 1) ∧
+      (∀ s : Fin 512, 4 < popcountN 9 s.val → coef s = 0) ∧
+      (∀ x < 512, f x = finSumInt (fun s : Fin 512 => if isSubmaskN 9 s.val x then coef s else 0)) ∧
+      (∀ s : Fin 512, popcountN 9 s.val = 4 →
+          s.val.testBit 0 = true → s.val.testBit 1 = true → coef s = 0) ∧
+      (∀ c d : Fin 9, c ≠ d → ¬ ((0 = c.val ∧ 1 = d.val) ∨ (0 = d.val ∧ 1 = c.val)) →
+          ∃ s : Fin 512, popcountN 9 s.val = 4 ∧
+            s.val.testBit c.val = true ∧ s.val.testBit d.val = true ∧ coef s ≠ 0) := by sorry
+
+/-! ## `C_19` Degree-6 Sensitivity-19 Krawtchouk Profile Classification (`C_37a`) -/
+
+def chooseNat : Nat → Nat → Nat
+  | _, 0 => 1
+  | 0, _ + 1 => 0
+  | n + 1, k + 1 => chooseNat n k + chooseNat n (k + 1)
+
+def kraw19Aux (w t : Nat) : Nat → Int
+  | 0 => if 0 ≤ w && w ≤ 19 - t then Int.ofNat (chooseNat (19 - t) w) else 0
+  | j + 1 =>
+    let rest := kraw19Aux w t j
+    let term : Int :=
+      if j + 1 ≤ w && w - (j + 1) ≤ 19 - t then
+        let c : Int := Int.ofNat (chooseNat t (j + 1) * chooseNat (19 - t) (w - (j + 1)))
+        if (j + 1) % 2 == 1 then -c else c
+      else 0
+    rest + term
+
+def kraw19 (w t : Nat) : Int := kraw19Aux w t t
+
+def krawRow (w : Nat) : Int × Int × Int × Int × Int × Int × Int × Int :=
+  (Int.ofNat (chooseNat 19 w),
+   Int.ofNat (chooseNat 19 w / 19),
+   kraw19 w 1, kraw19 w 2, kraw19 w 3, kraw19 w 4, kraw19 w 5, kraw19 w 6)
+
+def krawTable19 : List (Int × Int × Int × Int × Int × Int × Int × Int) :=
+  [krawRow 1, krawRow 2, krawRow 3, krawRow 4, krawRow 5, krawRow 6,
+   krawRow 7, krawRow 8, krawRow 9, krawRow 10, krawRow 11, krawRow 12,
+   krawRow 13, krawRow 14, krawRow 15, krawRow 16, krawRow 17, krawRow 18]
+
+def krawTable19Lit : List (Int × Int × Int × Int × Int × Int × Int × Int) := [
+  (19, 1, 17, 15, 13, 11, 9, 7),
+  (171, 9, 135, 103, 75, 51, 31, 15),
+  (969, 51, 663, 425, 247, 121, 39, -7),
+  (3876, 204, 2244, 1156, 484, 116, -44, -76),
+  (11628, 612, 5508, 2108, 468, -132, -204, -84),
+  (27132, 1428, 9996, 2380, -196, -532, -196, 92),
+  (50388, 2652, 13260, 884, -1300, -572, 156, 260),
+  (75582, 3978, 11934, -2210, -1794, 78, 494, 78),
+  (92378, 4862, 4862, -4862, -858, 858, 286, -286),
+  (92378, 4862, -4862, -4862, 858, 858, -286, -286),
+  (75582, 3978, -11934, -2210, 1794, 78, -494, 78),
+  (50388, 2652, -13260, 884, 1300, -572, -156, 260),
+  (27132, 1428, -9996, 2380, 196, -532, 196, 92),
+  (11628, 612, -5508, 2108, -468, -132, 204, -84),
+  (3876, 204, -2244, 1156, -484, 116, 44, -76),
+  (969, 51, -663, 425, -247, 121, -39, -7),
+  (171, 9, -135, 103, -75, 51, -31, 15),
+  (19, 1, -17, 15, -13, 11, -9, 7)
+]
+
+theorem c19_krawtchouk_table_exact : krawTable19Lit = krawTable19 := by sorry
+
+def isValidC19Profile (k s18 : Nat) (A6 A5 : Int) : Bool :=
+  let ki : Int := Int.ofNat k
+  let s18i : Int := Int.ofNat s18
+  let l2 : Int := 64 * ki - 19 * ki * ki
+  let A4 : Int := ki - 8 * (1 + s18i) - 2 * A6
+  let A2 : Int := 8 * (1 + s18i) - 2 * ki + A6
+  let exc : Int := l2 - (-A2 + A4 - A6)
+  if exc < 0 then false
+  else
+    let A3 : Int := -8 * (1 - s18i) - 2 * A5
+    let A1 : Int := 8 * (1 - s18i) + A5
+    let oddLb : Int := A1 * A1 + Int.ofNat A3.natAbs + Int.ofNat A5.natAbs
+    if oddLb > exc then false
+    else
+      krawTable19Lit.all fun (c19w, cap, k1, k2, k3, k4, k5, k6) =>
+        let num : Int := ki * c19w + A1 * k1 + A2 * k2 + A3 * k3 + A4 * k4 + A5 * k5 + A6 * k6
+        if num % 64 != 0 then false
+        else
+          let v : Int := num / 64
+          0 ≤ v && v ≤ cap
+
+def checkAllC19ProfilesInBox : Bool :=
+  let ks := [1, 2, 3]
+  let s18s := [0, 1]
+  let rangeA : List Int := (List.range 105).map (fun i => Int.ofNat i - 52)
+  ks.all fun k =>
+    let ki : Int := Int.ofNat k
+    let l2 : Int := 64 * ki - 19 * ki * ki
+    s18s.all fun s18 =>
+      let s18i : Int := Int.ofNat s18
+      rangeA.all fun A6 =>
+        let A4 : Int := ki - 8 * (1 + s18i) - 2 * A6
+        let A2 : Int := 8 * (1 + s18i) - 2 * ki + A6
+        let exc : Int := l2 - (-A2 + A4 - A6)
+        let w2Even : Int := ki * 171 + A2 * 103 + A4 * 51 + A6 * 15
+        if exc < 0 || w2Even % 32 != 0 || w2Even < 0 || w2Even > 32 * 18 then true
+        else
+          rangeA.all fun A5 =>
+            let ok := isValidC19Profile k s18 A6 A5
+            let isP2 := (k == 1 && s18 == 1 && A6 == -17 && A5 == 0)
+            let isP3 := (k == 2 && s18 == 1 && A6 == -18 && A5 == 0)
+            ok == (isP2 || isP3)
+
+theorem c19_krawtchouk_only_two_profiles :
+    checkAllC19ProfilesInBox = true := by sorry
+
+theorem c19_p_card_and_n_bounds
+    (p1 p2 n1 m2 m3 rem_exc : Nat)
+    (h_exc : 2 * p1 + 6 * p2 + 2 * m2 + 6 * m3 + rem_exc = 6)
+    (h_A6 : (p1 : Int) + 2 * p2 - n1 - 2 * m2 - 3 * m3 = -17 ∨
+            (p1 : Int) + 2 * p2 - n1 - 2 * m2 - 3 * m3 = -18) :
+    let P := p1 + p2
+    let N := n1 + m2 + m3
+    (P ≤ 3) ∧
+    (P = 1 → 16 ≤ N ∧ N ≤ 20) ∧
+    (P = 1 ∧ N = 16 → p1 = 1 ∧ p2 = 0 ∧ m2 = 2 ∧ m3 = 0 ∧ rem_exc = 0) ∧
+    (P = 2 → p1 = 2 ∧ p2 = 0 ∧ m3 = 0 ∧ m2 ≤ 1 ∧ 18 ≤ N ∧ N ≤ 20) ∧
+    (P = 3 → p1 = 3 ∧ p2 = 0 ∧ m2 = 0 ∧ m3 = 0 ∧ rem_exc = 0 ∧ 20 ≤ N ∧ N ≤ 21) := by sorry
+
+theorem control_c19_tamper_slack8_admits_p4 :
+    ∃ (p1 p2 n1 m2 m3 : Nat),
+      2 * p1 + 6 * p2 + 2 * m2 + 6 * m3 = 8 ∧
+      (p1 : Int) + 2 * p2 - n1 - 2 * m2 - 3 * m3 = -17 ∧
+      p1 + p2 = 4 := by sorry
+
 
 end R4C37a
