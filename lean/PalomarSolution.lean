@@ -3538,5 +3538,2035 @@ theorem control_c19_tamper_slack8_admits_p4 :
       p1 + p2 = 4 := by
   exact ⟨4, 0, 21, 0, 0, by omega, by omega, by omega⟩
 
+/-! ## End-to-End `C_19` Boolean-Function Profile Bridge -/
+
+/-- Cyclic 1-bit left shift on 19-bit masks: moves bit `i` to bit `(i + 1) % 19`. -/
+def rot19Mask (x : Nat) : Nat :=
+  (x % 262144) * 2 + (x / 262144) % 2
+
+/-- Iterated cyclic shift `rot19Mask^[k] x`. -/
+def rot19Pow : Nat → Nat → Nat
+  | 0, x => x
+  | k + 1, x => rot19Mask (rot19Pow k x)
+
+/-- Canonical `C_19`-orbit representative predicate: `s` is minimum in its cyclic orbit. -/
+def isOrbitRep19 (s : Nat) : Bool :=
+  (List.range 19).all fun k => s ≤ rot19Pow k s
+
+/-- Parity character `χ_s(x) = (-1)^{|s ∩ x|}` on `n`-bit masks. -/
+def chiN : Nat → Nat → Nat → Int
+  | 0, _, _ => 1
+  | n + 1, s, x =>
+      (if s % 2 == 1 && x % 2 == 1 then (-1 : Int) else 1) * chiN n (s / 2) (x / 2)
+
+/-- Integer-scaled Walsh-Fourier coefficient `a_s = (∑_x f(x) χ_s(x)) / 2^13` for `f` on `{0,1}^19`. -/
+def walshA19 (f : Nat → Int) (s : Nat) : Int :=
+  finSumInt (fun x : Fin (2 ^ 19) => f x.val * chiN 19 s x.val) / 8192
+
+/-- Sum of orbit-representative Walsh coefficients at Hamming weight `t`. -/
+def orbitWalshSum19 (f : Nat → Int) (t : Nat) : Int :=
+  finSumInt (fun r : Fin (2 ^ 19) =>
+    if popcountN 19 r.val == t && isOrbitRep19 r.val then walshA19 f r.val else 0)
+
+/-- Count of weight-6 `C_19` orbits whose scaled Walsh coefficient equals `v`. -/
+def w6OrbitCount19 (f : Nat → Int) (v : Int) : Nat :=
+  (finSumInt (fun r : Fin (2 ^ 19) =>
+    if popcountN 19 r.val == 6 && isOrbitRep19 r.val && walshA19 f r.val == v then 1 else 0)).toNat
+
+/-- Nonnegative Parseval excess contributed by layers `1..5` (with `ε = (0, -1, 0, +1, 0)`). -/
+def lowerLayerExc19 (f : Nat → Int) : Nat :=
+  (finSumInt (fun r : Fin (2 ^ 19) =>
+    if isOrbitRep19 r.val then
+      let w := popcountN 19 r.val
+      let a := walshA19 f r.val
+      if w == 1 || w == 3 || w == 5 then a * a
+      else if w == 2 then a * (a + 1)
+      else if w == 4 then a * (a - 1)
+      else 0
+    else 0)).toNat
+
+/-! ### Algebraic helpers for `c19_bool_fun_profile_classification` (zero `2^19` enumeration) -/
+
+private theorem finSumInt_cast19 {a b : Nat} (h : a = b) (g : Fin b → Int) :
+    finSumInt (fun i : Fin a => g ⟨i.val, h ▸ i.isLt⟩) = finSumInt g := by
+  subst h; rfl
+
+private theorem finSumInt_split_eo : ∀ (M : Nat) (F : Fin (2 * M) → Int),
+    finSumInt F =
+      finSumInt (fun t : Fin M => F ⟨2 * t.val, by omega⟩) +
+      finSumInt (fun t : Fin M => F ⟨2 * t.val + 1, by omega⟩)
+  | 0, _ => rfl
+  | M + 1, F => by
+    have h2 : (2 * M + 1) + 1 = 2 * (M + 1) := by omega
+    rw [← finSumInt_cast19 h2 F]
+    have hexp : finSumInt (fun i : Fin ((2 * M + 1) + 1) => F ⟨i.val, h2 ▸ i.isLt⟩) =
+        F ⟨0, by omega⟩ + (F ⟨1, by omega⟩ +
+          finSumInt (fun i : Fin (2 * M) => F ⟨i.val + 2, by omega⟩)) := by
+      simp only [finSumInt, Fin.succ]
+    rw [hexp, finSumInt_split_eo M (fun i : Fin (2 * M) => F ⟨i.val + 2, by omega⟩)]
+    have hE : finSumInt (fun t : Fin (M + 1) => F ⟨2 * t.val, by omega⟩) =
+        F ⟨0, by omega⟩ + finSumInt (fun t : Fin M => F ⟨2 * t.val + 2, by omega⟩) := by
+      change F ⟨0, by omega⟩ + finSumInt (fun t : Fin M => F ⟨2 * (t.val + 1), by omega⟩) = _
+      exact congrArg (F ⟨0, by omega⟩ + ·) (finSumInt_congr fun t => congrArg F (Fin.ext (by dsimp only; omega)))
+    have hO : finSumInt (fun t : Fin (M + 1) => F ⟨2 * t.val + 1, by omega⟩) =
+        F ⟨1, by omega⟩ + finSumInt (fun t : Fin M => F ⟨2 * t.val + 1 + 2, by omega⟩) := by
+      change F ⟨1, by omega⟩ + finSumInt (fun t : Fin M => F ⟨2 * (t.val + 1) + 1, by omega⟩) = _
+      exact congrArg (F ⟨1, by omega⟩ + ·) (finSumInt_congr fun t => congrArg F (Fin.ext (by dsimp only; omega)))
+    rw [hE, hO]
+    have hassoc : ∀ (a b c d : Int), a + (b + (c + d)) = (a + c) + (b + d) := fun a b c d => by omega
+    exact hassoc _ _ _ _
+
+private theorem finSumInt_sub : ∀ {n : Nat} (f g : Fin n → Int),
+    finSumInt (fun i => f i - g i) = finSumInt f - finSumInt g
+  | 0, _, _ => rfl
+  | _ + 1, f, g => by
+    simp only [finSumInt, finSumInt_sub (fun i => f i.succ) (fun i => g i.succ)]
+    omega
+
+private theorem finSumInt_mul_right : ∀ {n : Nat} (f : Fin n → Int) (c : Int),
+    finSumInt (fun i => f i * c) = finSumInt f * c
+  | 0, _, _ => by simp [finSumInt]
+  | _ + 1, f, c => by
+    simp only [finSumInt, finSumInt_mul_right (fun i => f i.succ) c, Int.add_mul]
+
+private theorem finSumInt_const : ∀ (m : Nat) (c : Int),
+    finSumInt (fun _ : Fin m => c) = (m : Int) * c
+  | 0, _ => by simp [finSumInt]
+  | m + 1, c => by
+    simp only [finSumInt, finSumInt_const m c]
+    rw [show ((m + 1 : Nat) : Int) = (m : Int) + 1 by omega, Int.add_mul, Int.one_mul]
+    omega
+
+private theorem finSumInt_7 (g : Fin 7 → Int) :
+    finSumInt g = g ⟨0, by omega⟩ + g ⟨1, by omega⟩ + g ⟨2, by omega⟩ +
+      g ⟨3, by omega⟩ + g ⟨4, by omega⟩ + g ⟨5, by omega⟩ + g ⟨6, by omega⟩ := by
+  change g ⟨0, by omega⟩ + (g ⟨1, by omega⟩ + (g ⟨2, by omega⟩ + (g ⟨3, by omega⟩ +
+    (g ⟨4, by omega⟩ + (g ⟨5, by omega⟩ + (g ⟨6, by omega⟩ + 0)))))) = _
+  omega
+
+private theorem finSumInt_nonneg {n : Nat} {f : Fin n → Int}
+    (h : ∀ i, 0 ≤ f i) : 0 ≤ finSumInt f := by
+  rw [← finSumInt_zero (n := n)]
+  exact finSumInt_le h
+
+private theorem finSumInt_ite_eq : ∀ {M : Nat} (j : Fin M) (c : Int),
+    finSumInt (fun i : Fin M => if i = j then c else 0) = c
+  | 0, j, _ => nomatch j
+  | M + 1, ⟨0, h0lt⟩, c => by
+    have hhead : (if (⟨0, Nat.zero_lt_succ M⟩ : Fin (M + 1)) = ⟨0, h0lt⟩ then c else 0) = c := rfl
+    have htail : finSumInt (fun i : Fin M =>
+        if i.succ = (⟨0, h0lt⟩ : Fin (M + 1)) then c else 0) = 0 := by
+      rw [finSumInt_congr (g := fun _ => 0)]
+      · exact finSumInt_zero
+      · intro i
+        have hne : i.succ ≠ (⟨0, h0lt⟩ : Fin (M + 1)) := by
+          intro h; have := congrArg Fin.val h; dsimp [Fin.succ] at this; omega
+        exact ite_eq_right hne
+    change (if (⟨0, Nat.zero_lt_succ M⟩ : Fin (M + 1)) = ⟨0, h0lt⟩ then c else 0) +
+      finSumInt (fun i : Fin M => if i.succ = (⟨0, h0lt⟩ : Fin (M + 1)) then c else 0) = c
+    rw [hhead, htail, Int.add_zero]
+  | M + 1, ⟨j + 1, hj⟩, c => by
+    have h0 : (⟨0, Nat.zero_lt_succ M⟩ : Fin (M + 1)) ≠ ⟨j + 1, hj⟩ := by
+      intro h; have := congrArg Fin.val h; dsimp at this; omega
+    have htail : finSumInt (fun i : Fin M =>
+        if i.succ = (⟨j + 1, hj⟩ : Fin (M + 1)) then c else 0) =
+        finSumInt (fun i : Fin M =>
+          if i = (⟨j, Nat.lt_of_succ_lt_succ hj⟩ : Fin M) then c else 0) := by
+      refine finSumInt_congr fun i => ?_
+      by_cases hi : i = ⟨j, Nat.lt_of_succ_lt_succ hj⟩
+      · have hs : i.succ = ⟨j + 1, hj⟩ := by rw [hi]; rfl
+        rw [ite_eq_left hs, ite_eq_left hi]
+      · have hs : i.succ ≠ ⟨j + 1, hj⟩ := by
+          intro heq; apply hi
+          exact Fin.ext (Nat.succ.inj (congrArg Fin.val heq))
+        rw [ite_eq_right hs, ite_eq_right hi]
+    change (if (⟨0, Nat.zero_lt_succ M⟩ : Fin (M + 1)) = ⟨j + 1, hj⟩ then c else 0) +
+      finSumInt (fun i : Fin M => if i.succ = (⟨j + 1, hj⟩ : Fin (M + 1)) then c else 0) = c
+    rw [ite_eq_right h0, Int.zero_add, htail, finSumInt_ite_eq ⟨j, Nat.lt_of_succ_lt_succ hj⟩ c]
+
+private theorem finSumInt_bijection {M : Nat} (σ τ : Fin M → Fin M)
+    (h1 : ∀ i, τ (σ i) = i) (h2 : ∀ i, σ (τ i) = i) (g : Fin M → Int) :
+    finSumInt (fun i => g (σ i)) = finSumInt g := by
+  calc finSumInt (fun i => g (σ i))
+      = finSumInt (fun i => finSumInt (fun j => if j = σ i then g j else 0)) := by
+        refine finSumInt_congr fun i => ?_
+        have h := finSumInt_ite_eq (σ i) (g (σ i))
+        rw [← h]
+        refine finSumInt_congr fun j => ?_
+        by_cases hj : j = σ i
+        · rw [ite_eq_left hj, ite_eq_left hj, hj]
+        · rw [ite_eq_right hj, ite_eq_right hj]
+    _ = finSumInt (fun j => finSumInt (fun i => if j = σ i then g j else 0)) :=
+        finSumInt_comm _
+    _ = finSumInt g := by
+        refine finSumInt_congr fun j => ?_
+        have hcongr : finSumInt (fun i => if j = σ i then g j else 0) =
+            finSumInt (fun i => if i = τ j then g j else 0) := by
+          refine finSumInt_congr fun i => ?_
+          have hiff : (j = σ i) ↔ (i = τ j) := by
+            constructor
+            · intro hj; rw [hj, h1]
+            · intro hi; rw [hi, h2]
+          by_cases hj : j = σ i
+          · have hi : i = τ j := hiff.mp hj
+            rw [ite_eq_left hj, ite_eq_left hi]
+          · have hni : i ≠ τ j := fun hi => hj (hiff.mpr hi)
+            rw [ite_eq_right hj, ite_eq_right hni]
+        rw [hcongr, finSumInt_ite_eq]
+
+private theorem finSumInt_single_le {M : Nat} {f : Fin M → Int}
+    (hnn : ∀ i, 0 ≤ f i) (j : Fin M) : f j ≤ finSumInt f := by
+  have hle : finSumInt (fun i : Fin M => if i = j then f j else 0) ≤ finSumInt f := by
+    refine finSumInt_le fun i => ?_
+    by_cases hi : i = j
+    · subst hi; rw [ite_eq_left rfl]; exact Int.le_refl _
+    · rw [ite_eq_right hi]; exact hnn i
+  rwa [finSumInt_ite_eq] at hle
+
+private theorem int_sq_nonneg (a : Int) : 0 ≤ a * a := by
+  by_cases h : 0 ≤ a
+  · exact Int.mul_nonneg h h
+  · have : a * a = (-a) * (-a) := by grind
+    rw [this]; exact Int.mul_nonneg (by omega) (by omega)
+
+private theorem int_natAbs_le_sq (a : Int) : (a.natAbs : Int) ≤ a * a := by
+  by_cases h0 : a = 0
+  · subst h0; decide
+  · by_cases hp : 0 < a
+    · have : 0 ≤ (a - 1) * a := Int.mul_nonneg (by omega) (by omega)
+      have : (a.natAbs : Int) = a := by omega
+      grind
+    · have : 0 ≤ (-a - 1) * (-a) := Int.mul_nonneg (by omega) (by omega)
+      have : (a.natAbs : Int) = -a := by omega
+      grind
+
+private theorem finSumInt_natAbs_le : ∀ {n : Nat} (f : Fin n → Int),
+    ((finSumInt f).natAbs : Int) ≤ finSumInt (fun i => ((f i).natAbs : Int))
+  | 0, _ => by dsimp only [finSumInt]; omega
+  | _ + 1, f => by
+    have hrec := finSumInt_natAbs_le (fun i => f i.succ)
+    change ((f ⟨0, _⟩ + finSumInt (fun i => f i.succ)).natAbs : Int) ≤
+      ((f ⟨0, _⟩).natAbs : Int) + finSumInt (fun i => ((f i.succ).natAbs : Int))
+    omega
+
+private theorem popcountN_even (n t : Nat) : popcountN (n + 1) (2 * t) = popcountN n t := by
+  rw [popcountN, show 2 * t % 2 = 0 by omega, show 2 * t / 2 = t by omega, Nat.zero_add]
+
+private theorem popcountN_odd (n t : Nat) : popcountN (n + 1) (2 * t + 1) = 1 + popcountN n t := by
+  rw [popcountN, show (2 * t + 1) % 2 = 1 by omega, show (2 * t + 1) / 2 = t by omega]
+
+private theorem mod_pow2_decomp (n m : Nat) :
+    m % 2 ^ (n + 1) = 2 * ((m / 2) % 2 ^ n) + m % 2 := by
+  have hpow : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [Nat.pow_succ, Nat.mul_comm]
+  have hdm := Nat.div_add_mod m 2
+  have hdm2 := Nat.div_add_mod (m / 2) (2 ^ n)
+  have hq : m = 2 ^ (n + 1) * ((m / 2) / 2 ^ n) + (2 * ((m / 2) % 2 ^ n) + m % 2) := by
+    calc m = 2 * (m / 2) + m % 2 := hdm.symm
+      _ = 2 * (2 ^ n * ((m / 2) / 2 ^ n) + (m / 2) % 2 ^ n) + m % 2 := by rw [hdm2]
+      _ = 2 ^ (n + 1) * ((m / 2) / 2 ^ n) + (2 * ((m / 2) % 2 ^ n) + m % 2) := by
+          rw [hpow, Nat.mul_add, ← Nat.mul_assoc, Nat.add_assoc]
+  have hlt : 2 * ((m / 2) % 2 ^ n) + m % 2 < 2 ^ (n + 1) := by
+    have h1 := Nat.mod_lt (m / 2) (Nat.two_pow_pos n)
+    have h2 : m % 2 < 2 := Nat.mod_lt m (by decide)
+    rw [hpow]; omega
+  calc m % 2 ^ (n + 1)
+      = (2 * ((m / 2) % 2 ^ n) + m % 2 + 2 ^ (n + 1) * ((m / 2) / 2 ^ n)) % 2 ^ (n + 1) := by
+        rw [Nat.add_comm (2 * ((m / 2) % 2 ^ n) + m % 2), ← hq]
+    _ = (2 * ((m / 2) % 2 ^ n) + m % 2) % 2 ^ (n + 1) := Nat.add_mul_mod_self_left _ _ _
+    _ = 2 * ((m / 2) % 2 ^ n) + m % 2 := Nat.mod_eq_of_lt hlt
+
+private theorem mod_pow2_mod2 (n m : Nat) : (m % 2 ^ (n + 1)) % 2 = m % 2 := by
+  rw [mod_pow2_decomp n m]; omega
+
+private theorem mod_pow2_div2 (n m : Nat) : (m % 2 ^ (n + 1)) / 2 = (m / 2) % 2 ^ n := by
+  rw [mod_pow2_decomp n m]; omega
+
+private theorem popcountN_mod_pow2 : ∀ (n m : Nat), popcountN n (m % 2 ^ n) = popcountN n m
+  | 0, _ => rfl
+  | n + 1, m => by
+    rw [popcountN, popcountN, mod_pow2_mod2 n m, mod_pow2_div2 n m, popcountN_mod_pow2 n (m / 2)]
+
+private theorem popcountN_eq_zero_imp : ∀ (n m : Nat), m < 2 ^ n → popcountN n m = 0 → m = 0
+  | 0, m, hm, _ => by omega
+  | n + 1, m, hm, hp => by
+    unfold popcountN at hp
+    have hd := popcountN_eq_zero_imp n (m / 2) (by rw [Nat.pow_succ] at hm; omega) (by omega)
+    omega
+
+private theorem chiN_zero_left : ∀ (n x : Nat), chiN n 0 x = 1
+  | 0, _ => rfl
+  | n + 1, x => by unfold chiN; simp [chiN_zero_left n (x / 2)]
+
+private theorem chiN_even_r (n s t : Nat) : chiN (n + 1) s (2 * t) = chiN n (s / 2) t := by
+  rw [chiN, show 2 * t % 2 = 0 by omega, show 2 * t / 2 = t by omega]; simp
+
+private theorem chiN_odd_r (n s t : Nat) :
+    chiN (n + 1) s (2 * t + 1) = (if s % 2 == 1 then -1 else 1) * chiN n (s / 2) t := by
+  rw [chiN, show (2 * t + 1) % 2 = 1 by omega, show (2 * t + 1) / 2 = t by omega]; simp
+
+private theorem chiN_even_l (n s x : Nat) : chiN (n + 1) (2 * s) x = chiN n s (x / 2) := by
+  rw [chiN, show 2 * s % 2 = 0 by omega, show 2 * s / 2 = s by omega]; simp
+
+private theorem chiN_odd_l (n s x : Nat) :
+    chiN (n + 1) (2 * s + 1) x = (if x % 2 == 1 then -1 else 1) * chiN n s (x / 2) := by
+  rw [chiN, show (2 * s + 1) % 2 = 1 by omega, show (2 * s + 1) / 2 = s by omega]; simp
+
+private theorem chiN_mod_pow2 : ∀ (n s x : Nat), chiN n (s % 2 ^ n) x = chiN n s x
+  | 0, _, _ => rfl
+  | n + 1, s, x => by
+    unfold chiN
+    rw [mod_pow2_mod2 n s, mod_pow2_div2 n s, chiN_mod_pow2 n (s / 2) (x / 2)]
+
+private theorem nat_xor_mod2 (a b : Nat) : (a ^^^ b) % 2 = (a % 2) ^^^ (b % 2) := by
+  apply Nat.eq_of_testBit_eq; intro k
+  cases k with
+  | zero => simp
+  | succ k =>
+    have hlt : ∀ m : Nat, (m % 2).testBit (k + 1) = false := fun m =>
+      Nat.testBit_lt_two_pow (by
+        have hp : 2 ≤ 2 ^ (k + 1) := by rw [Nat.pow_succ]; have := Nat.one_le_pow k 2 (by decide); omega
+        omega)
+    rw [hlt (a ^^^ b), Nat.testBit_xor, hlt a, hlt b, Bool.false_xor]
+
+private theorem nat_xor_div2 (a b : Nat) : (a ^^^ b) / 2 = (a / 2) ^^^ (b / 2) := by
+  apply Nat.eq_of_testBit_eq; intro k
+  have htb : ∀ m : Nat, (m / 2).testBit k = m.testBit (k + 1) := fun m => by
+    rw [show m / 2 = m >>> 1 by rw [Nat.shiftRight_eq_div_pow, Nat.pow_one], Nat.testBit_shiftRight,
+        Nat.add_comm 1 k]
+  rw [htb, Nat.testBit_xor, Nat.testBit_xor, htb, htb]
+
+private theorem nat_and_mod2 (a b : Nat) : (a &&& b) % 2 = (a % 2) &&& (b % 2) := by
+  apply Nat.eq_of_testBit_eq; intro k
+  cases k with
+  | zero => simp
+  | succ k =>
+    have hlt : ∀ m : Nat, (m % 2).testBit (k + 1) = false := fun m =>
+      Nat.testBit_lt_two_pow (by
+        have hp : 2 ≤ 2 ^ (k + 1) := by rw [Nat.pow_succ]; have := Nat.one_le_pow k 2 (by decide); omega
+        omega)
+    rw [hlt (a &&& b), Nat.testBit_and, hlt a, hlt b, Bool.false_and]
+
+private theorem nat_and_div2 (a b : Nat) : (a &&& b) / 2 = (a / 2) &&& (b / 2) := by
+  apply Nat.eq_of_testBit_eq; intro k
+  have htb : ∀ m : Nat, (m / 2).testBit k = m.testBit (k + 1) := fun m => by
+    rw [show m / 2 = m >>> 1 by rw [Nat.shiftRight_eq_div_pow, Nat.pow_one], Nat.testBit_shiftRight,
+        Nat.add_comm 1 k]
+  rw [htb, Nat.testBit_and, Nat.testBit_and, htb, htb]
+
+private theorem chiN_mul_left : ∀ (n s t x : Nat),
+    chiN n s x * chiN n t x = chiN n (s ^^^ t) x
+  | 0, _, _, _ => rfl
+  | n + 1, s, t, x => by
+    unfold chiN
+    rw [nat_xor_mod2, nat_xor_div2, ← chiN_mul_left n (s / 2) (t / 2) (x / 2)]
+    have hs : s % 2 = 0 ∨ s % 2 = 1 := by omega
+    have ht : t % 2 = 0 ∨ t % 2 = 1 := by omega
+    have hx : x % 2 = 0 ∨ x % 2 = 1 := by omega
+    rcases hs with hs | hs <;> rcases ht with ht | ht <;> rcases hx with hx | hx
+    all_goals simp [hs, ht, hx]
+    all_goals grind
+
+private theorem chiN_orth_sum : ∀ (n s : Nat),
+    finSumInt (fun x : Fin (2 ^ n) => chiN n s x.val) =
+      if s % (2 ^ n) = 0 then (2 ^ n : Int) else 0
+  | 0, s => by simp [Nat.pow_zero, Nat.mod_one, finSumInt, chiN]
+  | n + 1, s => by
+    have hpow : 2 * 2 ^ n = 2 ^ (n + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+    rw [← finSumInt_cast19 hpow, finSumInt_split_eo]
+    have he : finSumInt (fun t : Fin (2 ^ n) => chiN (n + 1) s (2 * t.val)) =
+        finSumInt (fun t : Fin (2 ^ n) => chiN n (s / 2) t.val) :=
+      finSumInt_congr fun t => chiN_even_r n s t.val
+    have ho : finSumInt (fun t : Fin (2 ^ n) => chiN (n + 1) s (2 * t.val + 1)) =
+        (if s % 2 == 1 then (-1 : Int) else 1) *
+          finSumInt (fun t : Fin (2 ^ n) => chiN n (s / 2) t.val) := by
+      rw [← finSumInt_mul_left]
+      exact finSumInt_congr fun t => chiN_odd_r n s t.val
+    change finSumInt (fun t : Fin (2 ^ n) => chiN (n + 1) s (2 * t.val)) +
+      finSumInt (fun t : Fin (2 ^ n) => chiN (n + 1) s (2 * t.val + 1)) = _
+    rw [he, ho, chiN_orth_sum n (s / 2)]
+    have hmod_eq := mod_pow2_decomp n s
+    have hs2 : s % 2 = 0 ∨ s % 2 = 1 := by omega
+    rcases hs2 with hs | hs
+    · simp only [hs, beq_iff_eq, show ¬ ((0 : Nat) = 1) by omega, ↓reduceIte, Int.one_mul]
+      rw [hmod_eq, hs]
+      by_cases hd : (s / 2) % 2 ^ n = 0
+      · simp only [hd, ↓reduceIte, Nat.mul_zero, Nat.add_zero]
+        have hp : ((2 ^ (n + 1) : Nat) : Int) = ((2 ^ n : Nat) : Int) + ((2 ^ n : Nat) : Int) := by
+          have : 2 ^ (n + 1) = 2 ^ n + 2 ^ n := by rw [Nat.pow_succ]; omega
+          omega
+        exact hp.symm
+      · have hne : ¬ (2 * ((s / 2) % 2 ^ n) + 0 = 0) := by omega
+        simp only [hd, hne, ↓reduceIte]; omega
+    · simp only [hs, beq_self_eq_true, ↓reduceIte, Int.neg_one_mul]
+      rw [hmod_eq, hs]
+      have hne : ¬ (2 * ((s / 2) % 2 ^ n) + 1 = 0) := by omega
+      simp only [hne, ↓reduceIte]; omega
+
+private theorem chiN_orth {n : Nat} {s t : Nat} (hs : s < 2 ^ n) (ht : t < 2 ^ n) :
+    finSumInt (fun x : Fin (2 ^ n) => chiN n s x.val * chiN n t x.val) =
+      if s = t then (2 ^ n : Int) else 0 := by
+  have h1 := finSumInt_congr (fun x : Fin (2 ^ n) => chiN_mul_left n s t x.val)
+  rw [h1, chiN_orth_sum n (s ^^^ t), Nat.mod_eq_of_lt (Nat.xor_lt_two_pow hs ht)]
+  have hiff : s ^^^ t = 0 ↔ s = t := by
+    constructor
+    · intro h
+      apply Nat.eq_of_testBit_eq; intro k
+      have hk := congrArg (fun m => m.testBit k) h
+      simp only [Nat.testBit_xor, Nat.zero_testBit] at hk
+      cases hs_k : s.testBit k <;> cases ht_k : t.testBit k <;> simp [hs_k, ht_k] at hk ⊢
+    · intro h; subst h; exact Nat.xor_self s
+  by_cases hst : s = t
+  · rw [ite_eq_left hst, ite_eq_left (hiff.mpr hst)]
+  · rw [ite_eq_right hst, ite_eq_right (fun h => hst (hiff.mp h))]
+
+private theorem ind_eq_chi_sum : ∀ (n s x : Nat),
+    finSumInt (fun u : Fin (2 ^ n) =>
+      if isSubmaskN n u.val s then
+        (if popcountN n u.val % 2 == 0 then (1 : Int) else -1) * chiN n u.val x
+      else 0) =
+    (2 ^ popcountN n s : Int) * (if isSubmaskN n s x then 1 else 0)
+  | 0, s, x => by simp [Nat.pow_zero, finSumInt, isSubmaskN, popcountN, chiN]
+  | n + 1, s, x => by
+    have hpow : 2 * 2 ^ n = 2 ^ (n + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+    rw [← finSumInt_cast19 hpow, finSumInt_split_eo]
+    let term : Nat → Int := fun u =>
+      if isSubmaskN (n + 1) u s then
+        (if popcountN (n + 1) u % 2 == 0 then (1 : Int) else -1) * chiN (n + 1) u x
+      else 0
+    have hsub_e : ∀ u : Nat, isSubmaskN (n + 1) (2 * u) s = isSubmaskN n u (s / 2) := by
+      intro u; rw [isSubmaskN, show 2 * u % 2 = 0 by omega, show 2 * u / 2 = u by omega]; rfl
+    have hsub_o : ∀ u : Nat, isSubmaskN (n + 1) (2 * u + 1) s =
+        ((s % 2 == 1) && isSubmaskN n u (s / 2)) := by
+      intro u; rw [isSubmaskN, show (2 * u + 1) % 2 = 1 by omega, show (2 * u + 1) / 2 = u by omega]; rfl
+    change finSumInt (fun u : Fin (2 ^ n) => term (2 * u.val)) +
+      finSumInt (fun u : Fin (2 ^ n) => term (2 * u.val + 1)) = _
+    have hs2 : s % 2 = 0 ∨ s % 2 = 1 := by omega
+    have hx2 : x % 2 = 0 ∨ x % 2 = 1 := by omega
+    have he : finSumInt (fun u : Fin (2 ^ n) => term (2 * u.val)) =
+        finSumInt (fun u : Fin (2 ^ n) =>
+          if isSubmaskN n u.val (s / 2) then
+            (if popcountN n u.val % 2 == 0 then (1 : Int) else -1) * chiN n u.val (x / 2)
+          else 0) :=
+      finSumInt_congr fun u => by dsimp only [term]; rw [hsub_e, popcountN_even, chiN_even_l]
+    rcases hs2 with hs | hs
+    · have ho0 : finSumInt (fun u : Fin (2 ^ n) => term (2 * u.val + 1)) = 0 := by
+        rw [finSumInt_congr (g := fun _ => 0)]
+        · exact finSumInt_zero
+        · intro u; dsimp only [term]; rw [hsub_o, hs]; simp
+      rw [he, ho0, Int.add_zero, ind_eq_chi_sum n (s / 2) (x / 2)]
+      simp [popcountN, isSubmaskN, hs]
+    · have hfac : ∀ u : Nat,
+          (if popcountN (n + 1) (2 * u + 1) % 2 == 0 then (1 : Int) else -1) *
+            chiN (n + 1) (2 * u + 1) x =
+          (if x % 2 == 1 then (1 : Int) else -1) *
+            ((if popcountN n u % 2 == 0 then (1 : Int) else -1) * chiN n u (x / 2)) := by
+        intro u
+        rw [popcountN_odd, chiN_odd_l]
+        have hp : popcountN n u % 2 = 0 ∨ popcountN n u % 2 = 1 := by omega
+        rcases hp with hp | hp <;> rcases hx2 with hx | hx
+        all_goals simp only [hp, hx, show (1 + popcountN n u) % 2 = 1 - popcountN n u % 2 by omega,
+          Nat.sub_zero, Nat.sub_self, beq_self_eq_true, beq_iff_eq,
+          show ¬ ((0 : Nat) = 1) by omega, show ¬ ((1 : Nat) = 0) by omega, ↓reduceIte]
+        all_goals grind
+      have ho : finSumInt (fun u : Fin (2 ^ n) => term (2 * u.val + 1)) =
+          (if x % 2 == 1 then (1 : Int) else -1) *
+          finSumInt (fun u : Fin (2 ^ n) =>
+            if isSubmaskN n u.val (s / 2) then
+              (if popcountN n u.val % 2 == 0 then (1 : Int) else -1) * chiN n u.val (x / 2)
+            else 0) := by
+        rw [← finSumInt_mul_left]
+        refine finSumInt_congr fun u => ?_
+        dsimp only [term]; rw [hsub_o, hs]
+        by_cases hsub : isSubmaskN n u.val (s / 2) = true
+        · simp only [hsub, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+          exact hfac u.val
+        · simp only [hsub, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Int.mul_zero]
+      rw [he, ho, ind_eq_chi_sum n (s / 2) (x / 2)]
+      rcases hx2 with hx | hx <;> simp [popcountN, isSubmaskN, hs, hx]
+      · omega
+      · have hpnat : 2 ^ (1 + popcountN n (s / 2)) = 2 * 2 ^ popcountN n (s / 2) := by
+          rw [Nat.add_comm 1 (popcountN n (s / 2)), Nat.pow_succ, Nat.mul_comm]
+        have hpint : (2 : Int) ^ (1 + popcountN n (s / 2)) = 2 * (2 : Int) ^ popcountN n (s / 2) := by
+          rw [Nat.add_comm 1 (popcountN n (s / 2)), Int.pow_succ, Int.mul_comm]
+        rw [hpint]; grind
+
+private theorem popcountN_mono : ∀ (n a b : Nat),
+    isSubmaskN n a b = true → popcountN n a ≤ popcountN n b
+  | 0, _, _, _ => Nat.le_refl 0
+  | n + 1, a, b, h => by
+    simp only [isSubmaskN, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+               beq_iff_eq, beq_eq_false_iff_ne] at h
+    have hrec := popcountN_mono n (a / 2) (b / 2) h.2
+    rw [popcountN, popcountN]
+    have : a % 2 = 0 ∨ a % 2 = 1 := by omega
+    have : b % 2 = 0 ∨ b % 2 = 1 := by omega
+    rcases h.1 with ha | hb <;> omega
+
+private theorem walsh_exists_and_eq {f : Nat → Int} (hdeg : HasDegreeLe 19 6 f) :
+    (∀ u : Nat, 6 < popcountN 19 u → walshA19 f u = 0) ∧
+    (∀ v : Nat, v < 2 ^ 19 →
+      finSumInt (fun x : Fin (2 ^ 19) => f x.val * chiN 19 v x.val) = 8192 * walshA19 f v) ∧
+    (∀ x : Nat, x < 2 ^ 19 →
+      64 * f x = finSumInt (fun u : Fin (2 ^ 19) => walshA19 f u.val * chiN 19 u.val x)) := by
+  obtain ⟨coef, hzero, hrep⟩ := hdeg
+  let a : Fin (2 ^ 19) → Int := fun u =>
+    finSumInt (fun s : Fin (2 ^ 19) =>
+      if isSubmaskN 19 u.val s.val && popcountN 19 s.val ≤ 6 then
+        coef s * (2 ^ (6 - popcountN 19 s.val) : Int) *
+          (if popcountN 19 u.val % 2 == 0 then 1 else -1)
+      else 0)
+  have ha_zero : ∀ u : Fin (2 ^ 19), 6 < popcountN 19 u.val → a u = 0 := by
+    intro u hu
+    dsimp only [a]
+    rw [finSumInt_congr (g := fun _ => 0)]
+    · exact finSumInt_zero
+    · intro s
+      by_cases hsub : isSubmaskN 19 u.val s.val = true
+      · have hle := popcountN_mono 19 u.val s.val hsub
+        have hgt : ¬ (popcountN 19 s.val ≤ 6) := by omega
+        simp [hsub, hgt]
+      · simp [hsub]
+  have hexp : ∀ x : Nat, x < 2 ^ 19 →
+      64 * f x = finSumInt (fun u : Fin (2 ^ 19) => a u * chiN 19 u.val x) := by
+    intro x hx
+    symm
+    calc finSumInt (fun u : Fin (2 ^ 19) => a u * chiN 19 u.val x)
+        = finSumInt (fun u : Fin (2 ^ 19) =>
+            finSumInt (fun s : Fin (2 ^ 19) =>
+              if isSubmaskN 19 u.val s.val && popcountN 19 s.val ≤ 6 then
+                coef s * (2 ^ (6 - popcountN 19 s.val) : Int) *
+                  ((if popcountN 19 u.val % 2 == 0 then 1 else -1) * chiN 19 u.val x)
+              else 0)) := by
+          refine finSumInt_congr fun u => ?_
+          dsimp only [a]
+          rw [← finSumInt_mul_right]
+          refine finSumInt_congr fun s => ?_
+          by_cases h : (isSubmaskN 19 u.val s.val && popcountN 19 s.val ≤ 6) = true
+          · simp only [h, ↓reduceIte]; grind
+          · simp [h]
+      _ = finSumInt (fun s : Fin (2 ^ 19) =>
+            finSumInt (fun u : Fin (2 ^ 19) =>
+              if isSubmaskN 19 u.val s.val && popcountN 19 s.val ≤ 6 then
+                coef s * (2 ^ (6 - popcountN 19 s.val) : Int) *
+                  ((if popcountN 19 u.val % 2 == 0 then 1 else -1) * chiN 19 u.val x)
+              else 0)) := finSumInt_comm _
+      _ = finSumInt (fun s : Fin (2 ^ 19) =>
+            64 * (if isSubmaskN 19 s.val x then coef s else 0)) := by
+          refine finSumInt_congr fun s => ?_
+          by_cases hsd : popcountN 19 s.val ≤ 6
+          · have hpull : finSumInt (fun u : Fin (2 ^ 19) =>
+                if isSubmaskN 19 u.val s.val && popcountN 19 s.val ≤ 6 then
+                  coef s * (2 ^ (6 - popcountN 19 s.val) : Int) *
+                    ((if popcountN 19 u.val % 2 == 0 then 1 else -1) * chiN 19 u.val x)
+                else 0) =
+                (coef s * (2 ^ (6 - popcountN 19 s.val) : Int)) *
+                finSumInt (fun u : Fin (2 ^ 19) =>
+                  if isSubmaskN 19 u.val s.val then
+                    (if popcountN 19 u.val % 2 == 0 then (1 : Int) else -1) * chiN 19 u.val x
+                  else 0) := by
+              rw [← finSumInt_mul_left]
+              refine finSumInt_congr fun u => ?_
+              by_cases hu : isSubmaskN 19 u.val s.val = true <;> simp [hu, hsd]
+            rw [hpull, ind_eq_chi_sum 19 s.val x]
+            have hpow6 : (2 ^ (6 - popcountN 19 s.val) : Int) * (2 ^ popcountN 19 s.val : Int) = 64 := by
+              have hnat : 2 ^ (6 - popcountN 19 s.val) * 2 ^ popcountN 19 s.val = 2 ^ 6 := by
+                rw [← Nat.pow_add, show 6 - popcountN 19 s.val + popcountN 19 s.val = 6 by omega]
+              exact_mod_cast hnat
+            by_cases hsx : isSubmaskN 19 s.val x = true
+            · simp only [hsx, ↓reduceIte, Int.mul_one]
+              rw [Int.mul_assoc, hpow6, Int.mul_comm]
+            · simp [hsx]
+          · have hz : finSumInt (fun u : Fin (2 ^ 19) =>
+                if isSubmaskN 19 u.val s.val && popcountN 19 s.val ≤ 6 then
+                  coef s * (2 ^ (6 - popcountN 19 s.val) : Int) *
+                    ((if popcountN 19 u.val % 2 == 0 then 1 else -1) * chiN 19 u.val x)
+                else 0) = 0 := by
+              rw [finSumInt_congr (g := fun _ => 0)]
+              · exact finSumInt_zero
+              · intro u; simp [hsd]
+            rw [hz, hzero s (by omega)]; split <;> simp
+      _ = 64 * f x := by rw [finSumInt_mul_left, ← hrep x hx]
+  have hinner : ∀ v : Fin (2 ^ 19),
+      finSumInt (fun x : Fin (2 ^ 19) => f x.val * chiN 19 v.val x.val) = 8192 * a v := by
+    intro v
+    have h64 : 64 * finSumInt (fun x : Fin (2 ^ 19) => f x.val * chiN 19 v.val x.val) =
+        (2 ^ 19 : Int) * a v := by
+      calc 64 * finSumInt (fun x : Fin (2 ^ 19) => f x.val * chiN 19 v.val x.val)
+          = finSumInt (fun x : Fin (2 ^ 19) => (64 * f x.val) * chiN 19 v.val x.val) := by
+            rw [← finSumInt_mul_left]
+            exact finSumInt_congr fun x => by grind
+        _ = finSumInt (fun x : Fin (2 ^ 19) =>
+              finSumInt (fun u : Fin (2 ^ 19) =>
+                a u * (chiN 19 u.val x.val * chiN 19 v.val x.val))) := by
+            refine finSumInt_congr fun x => ?_
+            rw [hexp x.val x.isLt, ← finSumInt_mul_right]
+            exact finSumInt_congr fun u => by grind
+        _ = finSumInt (fun u : Fin (2 ^ 19) =>
+              a u * finSumInt (fun x : Fin (2 ^ 19) =>
+                chiN 19 u.val x.val * chiN 19 v.val x.val)) := by
+            rw [finSumInt_comm]
+            exact finSumInt_congr fun u => finSumInt_mul_left _ _
+        _ = finSumInt (fun u : Fin (2 ^ 19) => if u = v then (2 ^ 19 : Int) * a v else 0) := by
+            refine finSumInt_congr fun u => ?_
+            rw [chiN_orth u.isLt v.isLt]
+            by_cases huv : u = v
+            · subst huv; rw [ite_eq_left rfl, ite_eq_left rfl, Int.mul_comm]
+            · have hne : u.val ≠ v.val := fun h => huv (Fin.ext h)
+              rw [ite_eq_right hne, ite_eq_right huv, Int.mul_zero]
+        _ = (2 ^ 19 : Int) * a v := finSumInt_ite_eq v _
+    have h524 : (2 ^ 19 : Int) = 524288 := by decide
+    omega
+  have hwalsh_eq : ∀ v : Fin (2 ^ 19), walshA19 f v.val = a v := by
+    intro v; unfold walshA19; rw [hinner v]; omega
+  refine ⟨?_, ?_, ?_⟩
+  · intro u hu
+    have hgt : 6 < popcountN 19 (u % 2 ^ 19) := by rwa [popcountN_mod_pow2 19 u]
+    have heq : walshA19 f u = walshA19 f (u % 2 ^ 19) := by
+      unfold walshA19
+      congr 1
+      exact finSumInt_congr fun x => by rw [chiN_mod_pow2 19 u x.val]
+    rw [heq, hwalsh_eq ⟨u % 2 ^ 19, Nat.mod_lt _ (Nat.two_pow_pos 19)⟩]
+    exact ha_zero ⟨u % 2 ^ 19, Nat.mod_lt _ (Nat.two_pow_pos 19)⟩ hgt
+  · intro v hv
+    rw [hwalsh_eq ⟨v, hv⟩]
+    exact hinner ⟨v, hv⟩
+  · intro x hx
+    rw [hexp x hx]
+    exact finSumInt_congr fun u => by rw [hwalsh_eq u]
+
+private theorem parseval_19 {f : Nat → Int}
+    (hbool : ∀ x < 2 ^ 19, f x = 0 ∨ f x = 1)
+    (hdeg : HasDegreeLe 19 6 f) :
+    finSumInt (fun u : Fin (2 ^ 19) => walshA19 f u.val * walshA19 f u.val) =
+      64 * walshA19 f 0 := by
+  obtain ⟨_, hinner, hexp⟩ := walsh_exists_and_eq hdeg
+  have h524 : (2 ^ 19 : Int) = 524288 := by decide
+  have hlhs : finSumInt (fun x : Fin (2 ^ 19) => (64 * f x.val) * (64 * f x.val)) =
+      (2 ^ 19 : Int) * (64 * walshA19 f 0) := by
+    have hsq : ∀ x : Fin (2 ^ 19), (64 * f x.val) * (64 * f x.val) = 4096 * f x.val := by
+      intro x; rcases hbool x.val x.isLt with h | h <;> rw [h] <;> decide
+    rw [finSumInt_congr hsq, finSumInt_mul_left]
+    have h0 := hinner 0 (by decide)
+    have hsum : finSumInt (fun x : Fin (2 ^ 19) => f x.val) = 8192 * walshA19 f 0 := by
+      rw [← h0]; exact finSumInt_congr fun x => by rw [chiN_zero_left, Int.mul_one]
+    rw [hsum, h524]; grind
+  have hrhs : finSumInt (fun x : Fin (2 ^ 19) => (64 * f x.val) * (64 * f x.val)) =
+      (2 ^ 19 : Int) * finSumInt (fun u : Fin (2 ^ 19) => walshA19 f u.val * walshA19 f u.val) := by
+    calc finSumInt (fun x : Fin (2 ^ 19) => (64 * f x.val) * (64 * f x.val))
+        = finSumInt (fun x : Fin (2 ^ 19) =>
+            finSumInt (fun u : Fin (2 ^ 19) =>
+              finSumInt (fun v : Fin (2 ^ 19) =>
+                (walshA19 f u.val * walshA19 f v.val) *
+                  (chiN 19 u.val x.val * chiN 19 v.val x.val)))) := by
+          refine finSumInt_congr fun x => ?_
+          rw [hexp x.val x.isLt, ← finSumInt_mul_right]
+          refine finSumInt_congr fun u => ?_
+          rw [← finSumInt_mul_left]
+          exact finSumInt_congr fun v => by grind
+      _ = finSumInt (fun u : Fin (2 ^ 19) =>
+            finSumInt (fun v : Fin (2 ^ 19) =>
+              (walshA19 f u.val * walshA19 f v.val) *
+                finSumInt (fun x : Fin (2 ^ 19) => chiN 19 u.val x.val * chiN 19 v.val x.val))) := by
+          rw [finSumInt_comm]
+          refine finSumInt_congr fun u => ?_
+          rw [finSumInt_comm]
+          exact finSumInt_congr fun v => finSumInt_mul_left _ _
+      _ = finSumInt (fun u : Fin (2 ^ 19) =>
+            (2 ^ 19 : Int) * (walshA19 f u.val * walshA19 f u.val)) := by
+          refine finSumInt_congr fun u => ?_
+          calc finSumInt (fun v : Fin (2 ^ 19) =>
+                (walshA19 f u.val * walshA19 f v.val) *
+                  finSumInt (fun x : Fin (2 ^ 19) => chiN 19 u.val x.val * chiN 19 v.val x.val))
+              = finSumInt (fun v : Fin (2 ^ 19) =>
+                  if v = u then (2 ^ 19 : Int) * (walshA19 f u.val * walshA19 f u.val) else 0) := by
+                refine finSumInt_congr fun v => ?_
+                rw [chiN_orth u.isLt v.isLt]
+                by_cases hvu : v = u
+                · subst hvu; rw [ite_eq_left rfl, ite_eq_left rfl, Int.mul_comm]
+                · have hne : u.val ≠ v.val := fun h => hvu (Fin.ext h.symm)
+                  rw [ite_eq_right hne, ite_eq_right hvu, Int.mul_zero]
+            _ = (2 ^ 19 : Int) * (walshA19 f u.val * walshA19 f u.val) := finSumInt_ite_eq u _
+      _ = (2 ^ 19 : Int) * finSumInt (fun u : Fin (2 ^ 19) => walshA19 f u.val * walshA19 f u.val) :=
+          finSumInt_mul_left _ _
+  have heq : (2 ^ 19 : Int) * finSumInt (fun u : Fin (2 ^ 19) => walshA19 f u.val * walshA19 f u.val) =
+      (2 ^ 19 : Int) * (64 * walshA19 f 0) := hrhs.symm.trans hlhs
+  rw [h524] at heq; omega
+
+/-! ### `C_19` cyclic rotation invariance & free orbit partition -/
+
+private theorem rot19Mask_lt {x : Nat} : rot19Mask x < 2 ^ 19 := by
+  unfold rot19Mask; omega
+
+private theorem rot19Pow_lt {k x : Nat} (hx : x < 2 ^ 19) : rot19Pow k x < 2 ^ 19 := by
+  induction k with
+  | zero => exact hx
+  | succ _ _ => exact rot19Mask_lt
+
+private theorem rot19Pow_add (a b x : Nat) : rot19Pow (a + b) x = rot19Pow a (rot19Pow b x) := by
+  induction a with
+  | zero => simp [rot19Pow]
+  | succ a ih => rw [Nat.succ_add, rot19Pow, rot19Pow, ih]
+
+private theorem rot19Mask_testBit {x : Nat} (_hx : x < 2 ^ 19) {i : Nat} (hi : i < 19) :
+    (rot19Mask x).testBit i = x.testBit ((i + 18) % 19) := by
+  have hdef : rot19Mask x = ((x % 262144) <<< 1) ||| ((x / 262144) % 2) := by
+    apply Nat.eq_of_testBit_eq; intro k
+    unfold rot19Mask
+    rw [Nat.testBit_or]
+    cases k with
+    | zero =>
+      have h0 : ((x % 262144) <<< 1).testBit 0 = false := by
+        rw [Nat.testBit_shiftLeft]; simp
+      rw [h0, Bool.false_or, Nat.testBit_zero, Nat.testBit_zero]
+      have hm : ((x % 262144) * 2 + (x / 262144) % 2) % 2 = ((x / 262144) % 2) % 2 := by omega
+      exact congrArg (fun v => decide (v = 1)) hm
+    | succ k =>
+      have hhi : ((x / 262144) % 2).testBit (k + 1) = false := by
+        apply Nat.testBit_lt_two_pow
+        have hp : 2 ≤ 2 ^ (k + 1) := by
+          rw [Nat.pow_succ]; have := Nat.one_le_pow k 2 (by decide); omega
+        omega
+      rw [hhi, Bool.or_false, Nat.testBit_shiftLeft,
+          show decide (1 ≤ k + 1) = true by simp [Nat.succ_le_succ],
+          Bool.true_and, Nat.add_sub_cancel,
+          show ((x % 262144) * 2 + (x / 262144) % 2).testBit (k + 1) =
+               (((x % 262144) * 2 + (x / 262144) % 2) / 2).testBit k by
+            rw [show ((x % 262144) * 2 + (x / 262144) % 2) / 2 =
+                     ((x % 262144) * 2 + (x / 262144) % 2) >>> 1 by
+              rw [Nat.shiftRight_eq_div_pow, Nat.pow_one], Nat.testBit_shiftRight, Nat.add_comm 1 k]]
+      have hdiv : ((x % 262144) * 2 + (x / 262144) % 2) / 2 = x % 262144 := by omega
+      rw [hdiv]
+  rw [hdef, Nat.testBit_or]
+  cases i with
+  | zero =>
+    have h0 : ((x % 262144) <<< 1).testBit 0 = false := by
+      simp
+    rw [h0, Bool.false_or, show (0 + 18) % 19 = 18 by decide, Nat.testBit_zero]
+    have htb18 : x.testBit 18 = (((x / 262144) % 2) != 0) := by
+      unfold Nat.testBit
+      rw [Nat.shiftRight_eq_div_pow, show 2 ^ 18 = 262144 by decide, Nat.and_comm, Nat.and_one_is_mod]
+    rw [htb18]
+    have hb : (x / 262144) % 2 = 0 ∨ (x / 262144) % 2 = 1 := by omega
+    rcases hb with h | h <;> simp [h]
+  | succ i =>
+    have hi18 : i < 18 := by omega
+    have hhi : ((x / 262144) % 2).testBit (i + 1) = false := by
+      apply Nat.testBit_lt_two_pow
+      have hp : 2 ≤ 2 ^ (i + 1) := by
+        rw [Nat.pow_succ]; have := Nat.one_le_pow i 2 (by decide); omega
+      omega
+    rw [hhi, Bool.or_false, Nat.testBit_shiftLeft,
+        show (i + 1 + 18) % 19 = i by omega,
+        show decide (1 ≤ i + 1) = true by simp [Nat.succ_le_succ],
+        Bool.true_and, Nat.add_sub_cancel,
+        show 262144 = 2 ^ 18 by decide, Nat.testBit_mod_two_pow,
+        show decide (i < 18) = true by simp [hi18], Bool.true_and]
+
+private theorem rot19Pow_testBit {x : Nat} (hx : x < 2 ^ 19) :
+    ∀ (k i : Nat), i < 19 → (rot19Pow k x).testBit ((i + k) % 19) = x.testBit i
+  | 0, i, hi => by simp [rot19Pow, Nat.mod_eq_of_lt hi]
+  | k + 1, i, hi => by
+    rw [rot19Pow, rot19Mask_testBit (rot19Pow_lt hx) (Nat.mod_lt _ (by decide))]
+    have hidx : ((i + (k + 1)) % 19 + 18) % 19 = (i + k) % 19 := by omega
+    rw [hidx, rot19Pow_testBit hx k i hi]
+
+private theorem eq_of_testBit_lt19 {a b : Nat} (ha : a < 2 ^ 19) (hb : b < 2 ^ 19)
+    (h : ∀ i < 19, a.testBit i = b.testBit i) : a = b := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  by_cases hi : i < 19
+  · exact h i hi
+  · rw [Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right (by decide) (by omega))),
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hb (Nat.pow_le_pow_right (by decide) (by omega)))]
+
+private theorem rot19Pow_19 {x : Nat} (hx : x < 2 ^ 19) : rot19Pow 19 x = x := by
+  apply eq_of_testBit_lt19 (rot19Pow_lt hx) hx
+  intro i hi
+  have := rot19Pow_testBit hx 19 i hi
+  rwa [show (i + 19) % 19 = i by omega] at this
+
+private theorem rot19Pow_mod19 {x : Nat} (hx : x < 2 ^ 19) (k : Nat) :
+    rot19Pow k x = rot19Pow (k % 19) x := by
+  have hmul : ∀ q r : Nat, rot19Pow (19 * q + r) x = rot19Pow r x := by
+    intro q; induction q with
+    | zero => intro r; simp
+    | succ q ih =>
+      intro r
+      rw [show 19 * (q + 1) + r = (19 * q + r) + 19 by omega, rot19Pow_add, rot19Pow_19 hx, ih r]
+  have hres := hmul (k / 19) (k % 19)
+  rwa [Nat.div_add_mod k 19] at hres
+
+private theorem popcountN_split_top : ∀ (n k : Nat),
+    popcountN (n + 1) k = (k / 2 ^ n) % 2 + popcountN n (k % 2 ^ n)
+  | 0, k => by simp [popcountN]
+  | n + 1, k => by
+    have h1 : (k / 2) / 2 ^ n = k / 2 ^ (n + 1) := by
+      rw [Nat.div_div_eq_div_mul, ← Nat.pow_succ']
+    have h2 : (k % 2 ^ (n + 1)) % 2 = k % 2 := mod_pow2_mod2 n k
+    have h3 : (k % 2 ^ (n + 1)) / 2 = (k / 2) % 2 ^ n := mod_pow2_div2 n k
+    have hstep : popcountN (n + 1) (k % 2 ^ (n + 1)) =
+        (k % 2 ^ (n + 1)) % 2 + popcountN n ((k % 2 ^ (n + 1)) / 2) := rfl
+    rw [popcountN, popcountN_split_top n (k / 2), h1, hstep, h2, h3]
+    omega
+
+private theorem rot19Mask_popcount {x : Nat} (_hx : x < 2 ^ 19) :
+    popcountN 19 (rot19Mask x) = popcountN 19 x := by
+  have hbit18 : popcountN 19 x = (x / 262144) % 2 + popcountN 18 (x % 262144) := by
+    simpa [show 2 ^ 18 = 262144 by decide] using popcountN_split_top 18 x
+  unfold rot19Mask
+  have hb : (x / 262144) % 2 = 0 ∨ (x / 262144) % 2 = 1 := by omega
+  rcases hb with h | h
+  · rw [h, Nat.add_zero, show (x % 262144) * 2 = 2 * (x % 262144) by omega,
+        popcountN_even 18, hbit18, h, Nat.zero_add]
+  · rw [h, show (x % 262144) * 2 + 1 = 2 * (x % 262144) + 1 by omega,
+        popcountN_odd 18, hbit18, h]
+
+private theorem rot19Pow_popcount {x : Nat} (hx : x < 2 ^ 19) (k : Nat) :
+    popcountN 19 (rot19Pow k x) = popcountN 19 x := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [rot19Pow, rot19Mask_popcount (rot19Pow_lt hx), ih]
+
+private theorem chiN_eq_pop_and : ∀ (n s x : Nat),
+    chiN n s x = if popcountN n (s &&& x) % 2 == 0 then 1 else -1
+  | 0, _, _ => rfl
+  | n + 1, s, x => by
+    unfold chiN popcountN
+    have h1 : (s &&& x) % 2 = (s % 2) * (x % 2) := by
+      rw [nat_and_mod2]
+      have hs : s % 2 = 0 ∨ s % 2 = 1 := by omega
+      have hx : x % 2 = 0 ∨ x % 2 = 1 := by omega
+      rcases hs with hs | hs <;> rcases hx with hx | hx <;> simp [hs, hx]
+    rw [h1, nat_and_div2, chiN_eq_pop_and n (s / 2) (x / 2)]
+    have hs : s % 2 = 0 ∨ s % 2 = 1 := by omega
+    have hx : x % 2 = 0 ∨ x % 2 = 1 := by omega
+    have hp : popcountN n ((s / 2) &&& (x / 2)) % 2 = 0 ∨
+              popcountN n ((s / 2) &&& (x / 2)) % 2 = 1 := by omega
+    rcases hs with hs | hs <;> rcases hx with hx | hx <;> rcases hp with hp | hp <;>
+      simp [hs, hx, hp] <;> omega
+
+private theorem and_lt_pow2 {a b m : Nat} (ha : a < 2 ^ m) : a &&& b < 2 ^ m :=
+  Nat.lt_of_le_of_lt Nat.and_le_left ha
+
+private theorem rot19Mask_and {s x : Nat} (hs : s < 2 ^ 19) (hx : x < 2 ^ 19) :
+    rot19Mask (s &&& x) = rot19Mask s &&& rot19Mask x := by
+  have hlt : s &&& x < 2 ^ 19 := and_lt_pow2 hs
+  apply eq_of_testBit_lt19 rot19Mask_lt (and_lt_pow2 rot19Mask_lt)
+  intro i hi
+  rw [Nat.testBit_and, rot19Mask_testBit hlt hi, rot19Mask_testBit hs hi, rot19Mask_testBit hx hi,
+      Nat.testBit_and]
+
+private theorem chiN_rot19 {s x : Nat} (hs : s < 2 ^ 19) (hx : x < 2 ^ 19) :
+    chiN 19 (rot19Mask s) (rot19Mask x) = chiN 19 s x := by
+  rw [chiN_eq_pop_and, chiN_eq_pop_and, ← rot19Mask_and hs hx,
+      rot19Mask_popcount (and_lt_pow2 hs)]
+
+private theorem walshA19_rot19 {f : Nat → Int}
+    (hsym : ∀ x < 2 ^ 19, f (rot19Mask x) = f x) {s : Nat} (hs : s < 2 ^ 19) :
+    walshA19 f (rot19Mask s) = walshA19 f s := by
+  unfold walshA19
+  congr 1
+  let σ : Fin (2 ^ 19) → Fin (2 ^ 19) := fun x => ⟨rot19Mask x.val, rot19Mask_lt⟩
+  let τ : Fin (2 ^ 19) → Fin (2 ^ 19) := fun x => ⟨rot19Pow 18 x.val, rot19Pow_lt x.isLt⟩
+  have h1 : ∀ x : Fin (2 ^ 19), τ (σ x) = x := fun x =>
+    Fin.ext (by
+      change rot19Pow 18 (rot19Pow 1 x.val) = x.val
+      rw [← rot19Pow_add]; exact rot19Pow_19 x.isLt)
+  have h2 : ∀ x : Fin (2 ^ 19), σ (τ x) = x := fun x =>
+    Fin.ext (by simpa [σ, τ, rot19Pow] using rot19Pow_19 x.isLt)
+  rw [← finSumInt_bijection σ τ h1 h2]
+  exact finSumInt_congr fun x => by
+    dsimp only [σ]
+    rw [hsym x.val x.isLt, chiN_rot19 hs x.isLt]
+
+private theorem rot19Mask_fix_imp_trivial {x : Nat} (hx : x < 2 ^ 19) (hfix : rot19Mask x = x) :
+    x = 0 ∨ x = 524287 := by
+  have hall : ∀ i < 19, x.testBit i = x.testBit 0 := by
+    intro i; induction i with
+    | zero => intro _; rfl
+    | succ i ih =>
+      intro hi
+      have htb := rot19Mask_testBit hx hi
+      rw [hfix, show (i + 1 + 18) % 19 = i by omega] at htb
+      rw [htb, ih (by omega)]
+  cases hb : x.testBit 0
+  · left
+    apply eq_of_testBit_lt19 hx (by decide)
+    intro i hi; rw [hall i hi, hb, Nat.zero_testBit]
+  · right
+    apply eq_of_testBit_lt19 hx (by decide)
+    intro i hi; rw [hall i hi, hb]
+    have : ∀ j : Fin 19, (524287 : Nat).testBit j.val = true := by decide
+    exact (this ⟨i, hi⟩).symm
+
+private theorem mul_inv_mod19 : ∀ k : Fin 19, 0 < k.val → ∃ m : Fin 19, (m.val * k.val) % 19 = 1 := by
+  decide
+
+private theorem rot19Pow_free {x : Nat} (hx : x < 2 ^ 19)
+    (h1 : 1 ≤ popcountN 19 x) (h18 : popcountN 19 x ≤ 18)
+    {k : Nat} (hk : k < 19) (hfix : rot19Pow k x = x) : k = 0 := by
+  by_cases h0 : k = 0
+  · exact h0
+  · exfalso
+    obtain ⟨m, hm⟩ := mul_inv_mod19 ⟨k, hk⟩ (by change 0 < k; omega)
+    have hiter : ∀ q : Nat, rot19Pow (q * k) x = x := by
+      intro q; induction q with
+      | zero => simp [rot19Pow]
+      | succ q ih => rw [Nat.succ_mul, rot19Pow_add, hfix, ih]
+    have hfix1 : rot19Mask x = x := by
+      have h := hiter m.val
+      rw [rot19Pow_mod19 hx, hm] at h
+      exact h
+    rcases rot19Mask_fix_imp_trivial hx hfix1 with rfl | rfl
+    · have : popcountN 19 0 = 0 := by decide
+      omega
+    · have : popcountN 19 524287 = 19 := by decide
+      omega
+
+private theorem isOrbitRep19_iff {s : Nat} :
+    isOrbitRep19 s = true ↔ ∀ k < 19, s ≤ rot19Pow k s := by
+  unfold isOrbitRep19
+  simp [List.all_eq_true, List.mem_range]
+
+private theorem exists_min_rot19 (x : Nat) :
+    ∀ m : Nat, ∃ j : Nat, j < m + 1 ∧ ∀ i < m + 1, rot19Pow j x ≤ rot19Pow i x
+  | 0 => ⟨0, by omega, fun i hi => by
+      have hi0 : i = 0 := by omega
+      subst hi0
+      exact Nat.le_refl _⟩
+  | m + 1 => by
+    obtain ⟨j, hj, hmin⟩ := exists_min_rot19 x m
+    by_cases hlt : rot19Pow (m + 1) x ≤ rot19Pow j x
+    · refine ⟨m + 1, by omega, fun i hi => ?_⟩
+      by_cases he : i = m + 1
+      · subst he; exact Nat.le_refl _
+      · exact Nat.le_trans hlt (hmin i (by omega))
+    · refine ⟨j, by omega, fun i hi => ?_⟩
+      by_cases he : i = m + 1
+      · subst he; omega
+      · exact hmin i (by omega)
+
+private theorem exists_unique_orbit_rep {x : Nat} (hx : x < 2 ^ 19)
+    (h1 : 1 ≤ popcountN 19 x) (h18 : popcountN 19 x ≤ 18) :
+    ∃ (k : Fin 19) (r : Fin (2 ^ 19)),
+      isOrbitRep19 r.val = true ∧ rot19Pow k.val r.val = x ∧
+      ∀ (k' : Fin 19) (r' : Fin (2 ^ 19)),
+        isOrbitRep19 r'.val = true → rot19Pow k'.val r'.val = x → k' = k ∧ r' = r := by
+  obtain ⟨j0, hj0, hmin⟩ := exists_min_rot19 x 18
+  let r0 := rot19Pow j0 x
+  let k0 := (19 - j0) % 19
+  have hr0_lt : r0 < 2 ^ 19 := rot19Pow_lt hx
+  have h19pos : 0 < 19 := by omega
+  have hrep : isOrbitRep19 r0 = true := by
+    rw [isOrbitRep19_iff]
+    intro k _
+    change rot19Pow j0 x ≤ rot19Pow k (rot19Pow j0 x)
+    rw [← rot19Pow_add, rot19Pow_mod19 hx (k + j0)]
+    exact hmin ((k + j0) % 19) (Nat.mod_lt _ h19pos)
+  have hback : rot19Pow k0 r0 = x := by
+    change rot19Pow k0 (rot19Pow j0 x) = x
+    rw [← rot19Pow_add, rot19Pow_mod19 hx (k0 + j0),
+        show (k0 + j0) % 19 = 0 by omega, rot19Pow]
+  refine ⟨⟨k0, Nat.mod_lt _ h19pos⟩, ⟨r0, hr0_lt⟩, hrep, hback, ?_⟩
+  intro k' r' hrep' hback'
+  have hle1 : r0 ≤ r'.val := by
+    have hrel : r'.val = rot19Pow ((19 - k'.val) % 19) x := by
+      rw [← hback', ← rot19Pow_add, rot19Pow_mod19 r'.isLt,
+          show ((19 - k'.val) % 19 + k'.val) % 19 = 0 by omega, rot19Pow]
+    rw [hrel]
+    exact hmin ((19 - k'.val) % 19) (Nat.mod_lt _ h19pos)
+  have hle2 : r'.val ≤ r0 := by
+    have h := (isOrbitRep19_iff.mp hrep') ((k'.val + j0) % 19) (Nat.mod_lt _ h19pos)
+    have heq : rot19Pow ((k'.val + j0) % 19) r'.val = r0 := by
+      rw [← rot19Pow_mod19 r'.isLt (k'.val + j0)]
+      change rot19Pow (k'.val + j0) r'.val = rot19Pow j0 x
+      rw [← hback', ← rot19Pow_add, rot19Pow_mod19 r'.isLt (j0 + k'.val),
+          show (j0 + k'.val) % 19 = (k'.val + j0) % 19 by omega,
+          ← rot19Pow_mod19 r'.isLt (k'.val + j0)]
+    rwa [heq] at h
+  have hr_val_eq : r'.val = r0 := Nat.le_antisymm hle2 hle1
+  have hr_eq : r' = ⟨r0, hr0_lt⟩ := Fin.ext hr_val_eq
+  subst hr_eq
+  refine ⟨?_, rfl⟩
+  have hfix : rot19Pow ((k'.val + 19 - k0) % 19) r0 = r0 := by
+    have hstep : rot19Pow ((19 - k0) % 19) (rot19Pow k'.val r0) = r0 := by
+      rw [hback', ← hback, ← rot19Pow_add, rot19Pow_mod19 hr0_lt,
+          show ((19 - k0) % 19 + k0) % 19 = 0 by omega, rot19Pow]
+    rw [← rot19Pow_add, rot19Pow_mod19 hr0_lt] at hstep
+    have hmod_eq : ((19 - k0) % 19 + k'.val) % 19 = (k'.val + 19 - k0) % 19 := by
+      have hk0_lt : k0 < 19 := Nat.mod_lt _ h19pos
+      omega
+    rwa [hmod_eq] at hstep
+  have hr0_pop : popcountN 19 r0 = popcountN 19 x := rot19Pow_popcount hx j0
+  have h0 := rot19Pow_free hr0_lt (by omega) (by omega) (Nat.mod_lt _ h19pos) hfix
+  exact Fin.ext (by
+    have hk0_lt : k0 < 19 := Nat.mod_lt _ h19pos
+    have hk'_lt : k'.val < 19 := k'.isLt
+    change k'.val = k0
+    omega)
+
+private theorem orbit_sum_eq_19 {g : Nat → Int}
+    (hinv : ∀ x < 2 ^ 19, g (rot19Mask x) = g x)
+    {t : Nat} (h1 : 1 ≤ t) (h18 : t ≤ 18) :
+    finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == t then g x.val else 0) =
+      19 * finSumInt (fun r : Fin (2 ^ 19) =>
+        if popcountN 19 r.val == t && isOrbitRep19 r.val then g r.val else 0) := by
+  have hgpow : ∀ {r : Nat}, r < 2 ^ 19 → ∀ k : Nat, g (rot19Pow k r) = g r := by
+    intro r hr k; induction k with
+    | zero => rfl
+    | succ k ih => rw [rot19Pow, hinv _ (rot19Pow_lt hr), ih]
+  calc finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == t then g x.val else 0)
+      = finSumInt (fun x : Fin (2 ^ 19) =>
+          finSumInt (fun k : Fin 19 =>
+            finSumInt (fun r : Fin (2 ^ 19) =>
+              if popcountN 19 r.val == t && isOrbitRep19 r.val && rot19Pow k.val r.val == x.val then
+                g r.val
+              else 0))) := by
+        refine finSumInt_congr fun x => ?_
+        by_cases hx : popcountN 19 x.val = t
+        · simp only [hx, beq_self_eq_true, ↓reduceIte]
+          obtain ⟨k0, r0, hrep0, hback0, huniq⟩ := exists_unique_orbit_rep x.isLt (by omega) (by omega)
+          have hr0_pop : popcountN 19 r0.val = t := by
+            have := rot19Pow_popcount r0.isLt k0.val; rw [hback0, hx] at this; exact this.symm
+          have hstep : finSumInt (fun k : Fin 19 =>
+              finSumInt (fun r : Fin (2 ^ 19) =>
+                if popcountN 19 r.val == t && isOrbitRep19 r.val && rot19Pow k.val r.val == x.val then
+                  g r.val
+                else 0)) =
+              finSumInt (fun k : Fin 19 => if k = k0 then g r0.val else 0) := by
+            refine finSumInt_congr fun k => ?_
+            by_cases hk : k = k0
+            · subst hk
+              rw [ite_eq_left rfl, ← finSumInt_ite_eq r0 (g r0.val)]
+              refine finSumInt_congr fun r => ?_
+              by_cases hr : r = r0
+              · subst hr; simp [hr0_pop, hrep0, hback0]
+              · have hne : ¬ (isOrbitRep19 r.val = true ∧ rot19Pow k.val r.val = x.val) := by
+                  intro ⟨hrr, hbb⟩; exact hr (huniq k r hrr hbb).2
+                by_cases hcond : (popcountN 19 r.val == t && isOrbitRep19 r.val && rot19Pow k.val r.val == x.val) = true
+                · simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+                  exact (hne ⟨hcond.1.2, hcond.2⟩).elim
+                · simp [hcond, hr]
+            · rw [ite_eq_right hk, finSumInt_congr (g := fun _ => 0)]
+              · exact finSumInt_zero
+              · intro r
+                by_cases hcond : (popcountN 19 r.val == t && isOrbitRep19 r.val && rot19Pow k.val r.val == x.val) = true
+                · simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+                  exact (hk (huniq k r hcond.1.2 hcond.2).1).elim
+                · simp [hcond]
+          rw [hstep, finSumInt_ite_eq k0 (g r0.val), ← hgpow r0.isLt k0.val, hback0]
+        · simp only [hx, beq_iff_eq, ↓reduceIte]
+          symm
+          rw [finSumInt_congr (g := fun _ => 0)]
+          · exact finSumInt_zero
+          · intro k
+            rw [finSumInt_congr (g := fun _ => 0)]
+            · exact finSumInt_zero
+            · intro r
+              by_cases hcond : (popcountN 19 r.val == t && isOrbitRep19 r.val && rot19Pow k.val r.val == x.val) = true
+              · simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+                have := rot19Pow_popcount r.isLt k.val
+                rw [hcond.2, hcond.1.1] at this
+                exact (hx this).elim
+              · simp [hcond]
+    _ = finSumInt (fun k : Fin 19 =>
+          finSumInt (fun r : Fin (2 ^ 19) =>
+            if popcountN 19 r.val == t && isOrbitRep19 r.val then g r.val else 0)) := by
+        rw [finSumInt_comm]
+        refine finSumInt_congr fun k => ?_
+        rw [finSumInt_comm]
+        refine finSumInt_congr fun r => ?_
+        by_cases hrr : (popcountN 19 r.val == t && isOrbitRep19 r.val) = true
+        · simp only [hrr, Bool.true_and, ↓reduceIte]
+          let xr : Fin (2 ^ 19) := ⟨rot19Pow k.val r.val, rot19Pow_lt r.isLt⟩
+          have hcongr : finSumInt (fun x : Fin (2 ^ 19) =>
+              if (rot19Pow k.val r.val == x.val) = true then g r.val else 0) =
+              finSumInt (fun x : Fin (2 ^ 19) => if x = xr then g r.val else 0) := by
+            refine finSumInt_congr fun x => ?_
+            by_cases hx : x = xr
+            · have he : rot19Pow k.val r.val = x.val := by rw [hx]
+              simp [hx, he]
+            · have hne : rot19Pow k.val r.val ≠ x.val := fun h => hx (Fin.ext h.symm)
+              simp [hx, hne]
+          rw [hcongr, finSumInt_ite_eq]
+        · simp only [hrr, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+          exact finSumInt_zero
+    _ = 19 * finSumInt (fun r : Fin (2 ^ 19) =>
+          if popcountN 19 r.val == t && isOrbitRep19 r.val then g r.val else 0) :=
+        finSumInt_const 19 _
+
+private theorem popcountN_eq_one_pow2 : ∀ (n x : Nat), x < 2 ^ n → popcountN n x = 1 →
+    ∃ i : Nat, i < n ∧ x = 2 ^ i
+  | 0, _, _, hp => by simp [popcountN] at hp
+  | n + 1, x, hx, hp => by
+    rw [popcountN] at hp
+    have hx2 : x % 2 = 0 ∨ x % 2 = 1 := by omega
+    rcases hx2 with h0 | h1
+    · rw [h0, Nat.zero_add] at hp
+      obtain ⟨i, hi, hpow⟩ := popcountN_eq_one_pow2 n (x / 2) (by rw [Nat.pow_succ] at hx; omega) hp
+      exact ⟨i + 1, by omega, by rw [Nat.pow_succ]; omega⟩
+    · have hdiv0 : popcountN n (x / 2) = 0 := by omega
+      have := popcountN_eq_zero_imp n (x / 2) (by rw [Nat.pow_succ] at hx; omega) hdiv0
+      exact ⟨0, by omega, by omega⟩
+
+private theorem unique_w1_rep_check : ∀ i : Fin 19, 0 < i.val →
+    rot19Pow ((19 - i.val) % 19) (2 ^ i.val) < 2 ^ i.val := by
+  decide
+
+private theorem unique_w1_rep {r : Nat} (hr : r < 2 ^ 19)
+    (hpop : popcountN 19 r = 1) (hrep : isOrbitRep19 r = true) : r = 1 := by
+  obtain ⟨i, hi, rfl⟩ := popcountN_eq_one_pow2 19 r hr hpop
+  by_cases hi0 : i = 0
+  · subst hi0; rfl
+  · have hlt := unique_w1_rep_check ⟨i, hi⟩ (by change 0 < i; omega)
+    dsimp only at hlt
+    have hle := isOrbitRep19_iff.mp hrep ((19 - i) % 19) (Nat.mod_lt _ (by decide))
+    omega
+
+private theorem unique_w18_rep_check : ∀ i : Fin 19, i.val < 18 →
+    rot19Pow ((18 - i.val) % 19) (524287 - 2 ^ i.val) < 524287 - 2 ^ i.val := by
+  decide
+
+private theorem popcountN_complement : ∀ (n x : Nat), x < 2 ^ n →
+    popcountN n (2 ^ n - 1 - x) + popcountN n x = n
+  | 0, x, hx => by simp [Nat.pow_zero] at hx; subst hx; rfl
+  | n + 1, x, hx => by
+    have h1 : 1 ≤ 2 ^ n := Nat.one_le_pow n 2 (by decide)
+    have h2 : (2 ^ (n + 1) - 1 - x) % 2 = 1 - x % 2 := by rw [Nat.pow_succ]; omega
+    have h3 : (2 ^ (n + 1) - 1 - x) / 2 = 2 ^ n - 1 - x / 2 := by rw [Nat.pow_succ]; omega
+    rw [popcountN, popcountN, h2, h3]
+    have hrec := popcountN_complement n (x / 2) (by rw [Nat.pow_succ] at hx; omega)
+    omega
+
+private theorem unique_w18_rep {r : Nat} (hr : r < 2 ^ 19)
+    (hpop : popcountN 19 r = 18) (hrep : isOrbitRep19 r = true) : r = 262143 := by
+  have hc_lt : 2 ^ 19 - 1 - r < 2 ^ 19 := by omega
+  have hc_pop : popcountN 19 (2 ^ 19 - 1 - r) = 1 := by
+    have := popcountN_complement 19 r hr; omega
+  obtain ⟨i, hi, hpow⟩ := popcountN_eq_one_pow2 19 (2 ^ 19 - 1 - r) hc_lt hc_pop
+  have hreq : r = 524287 - 2 ^ i := by
+    have : 2 ^ 19 - 1 = 524287 := by decide
+    have : 2 ^ i < 2 ^ 19 := Nat.pow_lt_pow_right (by decide) hi
+    omega
+  subst hreq
+  by_cases hi18 : i = 18
+  · subst hi18; decide
+  · have hlt := unique_w18_rep_check ⟨i, hi⟩ (by change i < 18; omega)
+    dsimp only at hlt
+    have hle := isOrbitRep19_iff.mp hrep ((18 - i) % 19) (Nat.mod_lt _ (by decide))
+    omega
+
+/-! ### Exact Krawtchouk layer sum identity -/
+
+private def krawN : Nat → Nat → Nat → Int
+  | 0, 0, _ => 1
+  | 0, _ + 1, _ => 0
+  | n + 1, w, t =>
+      if t = 0 then (chooseNat (n + 1) w : Int)
+      else krawN n w (t - 1) - (if w = 0 then 0 else krawN n (w - 1) (t - 1))
+
+private theorem popcountN_le_n : ∀ (n x : Nat), popcountN n x ≤ n
+  | 0, _ => Nat.le_refl 0
+  | n + 1, x => by unfold popcountN; have := popcountN_le_n n (x / 2); omega
+
+private theorem krawN_even_step : ∀ (n w t : Nat), t ≤ n →
+    krawN (n + 1) w t = krawN n w t + (if w = 0 then 0 else krawN n (w - 1) t)
+  | 0, 0, 0, _ => by decide
+  | 0, 1, 0, _ => by decide
+  | 0, w + 2, 0, _ => by simp [krawN, chooseNat]
+  | 0, _, _ + 1, ht => by omega
+  | n + 1, 0, 0, _ => by simp [krawN, chooseNat]
+  | n + 1, w + 1, 0, _ => by simp [krawN, chooseNat]; omega
+  | n + 1, 0, t + 1, ht => by
+    have h1 := krawN_even_step n 0 t (by omega)
+    simp only [↓reduceIte, Int.add_zero] at h1 ⊢
+    change krawN (n + 1) 0 t - 0 = krawN (n + 1) 0 (t + 1)
+    have hL : krawN (n + 1) 0 (t + 1) = krawN n 0 t := by simp [krawN]
+    rw [Int.sub_zero, hL, ← h1]
+  | n + 1, 1, t + 1, ht => by
+    have h1 := krawN_even_step n 1 t (by omega)
+    have h0 := krawN_even_step n 0 t (by omega)
+    simp only [Nat.one_ne_zero, ↓reduceIte, Nat.sub_self] at h1 ⊢
+    simp only [↓reduceIte, Int.add_zero] at h0
+    have hL : krawN (n + 1) 1 (t + 1) = krawN n 1 t - krawN n 0 t := by simp [krawN]
+    have hR : krawN (n + 1) 0 (t + 1) = krawN n 0 t := by simp [krawN]
+    change krawN (n + 1) 1 t - krawN (n + 1) 0 t = krawN (n + 1) 1 (t + 1) + krawN (n + 1) 0 (t + 1)
+    rw [hL, hR, h1, h0]; omega
+  | n + 1, w + 2, t + 1, ht => by
+    have hw2 : w + 2 ≠ 0 := by omega
+    have hw1 : w + 1 ≠ 0 := by omega
+    have h1 := krawN_even_step n (w + 2) t (by omega)
+    have h2 := krawN_even_step n (w + 1) t (by omega)
+    simp only [hw2, ↓reduceIte, show w + 2 - 1 = w + 1 by omega] at h1 ⊢
+    simp only [hw1, ↓reduceIte, show w + 1 - 1 = w by omega] at h2
+    have hL : krawN (n + 1) (w + 2) (t + 1) = krawN n (w + 2) t - krawN n (w + 1) t := by simp [krawN]
+    have hR : krawN (n + 1) (w + 1) (t + 1) = krawN n (w + 1) t - krawN n w t := by simp [krawN]
+    change krawN (n + 1) (w + 2) t - krawN (n + 1) (w + 1) t =
+      krawN (n + 1) (w + 2) (t + 1) + krawN (n + 1) (w + 1) (t + 1)
+    rw [hL, hR, h1, h2]; omega
+
+private theorem krawN_sum : ∀ (n w s : Nat),
+    finSumInt (fun x : Fin (2 ^ n) =>
+      if popcountN n x.val == w then chiN n s x.val else 0) = krawN n w (popcountN n s)
+  | 0, 0, _ => by simp [Nat.pow_zero, finSumInt, popcountN, chiN, krawN]
+  | 0, _ + 1, _ => by simp [Nat.pow_zero, finSumInt, popcountN, krawN]
+  | n + 1, w, s => by
+    have hpow : 2 * 2 ^ n = 2 ^ (n + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+    rw [← finSumInt_cast19 hpow, finSumInt_split_eo]
+    let term : Nat → Int := fun x =>
+      if popcountN (n + 1) x == w then chiN (n + 1) s x else 0
+    change finSumInt (fun x : Fin (2 ^ n) => term (2 * x.val)) +
+      finSumInt (fun x : Fin (2 ^ n) => term (2 * x.val + 1)) = _
+    have he : finSumInt (fun x : Fin (2 ^ n) => term (2 * x.val)) =
+        krawN n w (popcountN n (s / 2)) := by
+      rw [← krawN_sum n w (s / 2)]
+      exact finSumInt_congr fun x => by dsimp only [term]; rw [popcountN_even, chiN_even_r]
+    have ho : finSumInt (fun x : Fin (2 ^ n) => term (2 * x.val + 1)) =
+        (if s % 2 == 1 then (-1 : Int) else 1) *
+          (if w = 0 then 0 else krawN n (w - 1) (popcountN n (s / 2))) := by
+      cases w with
+      | zero =>
+        rw [ite_eq_left rfl, Int.mul_zero, finSumInt_congr (g := fun _ => 0)]
+        · exact finSumInt_zero
+        · intro x; dsimp only [term]; rw [popcountN_odd]; simp
+      | succ w =>
+        rw [ite_eq_right (Nat.succ_ne_zero w), Nat.add_sub_cancel,
+            ← krawN_sum n w (s / 2), ← finSumInt_mul_left]
+        refine finSumInt_congr fun x => ?_
+        dsimp only [term]; rw [popcountN_odd, chiN_odd_r]
+        have hiff : (1 + popcountN n x.val == w + 1) = (popcountN n x.val == w) := by
+          rw [Nat.add_comm 1 (popcountN n x.val)]
+          by_cases h : popcountN n x.val = w
+          · simp
+          · simp
+        rw [hiff]
+        by_cases h : popcountN n x.val = w <;> simp [h]
+    rw [he, ho]
+    have hs2 : s % 2 = 0 ∨ s % 2 = 1 := by omega
+    rcases hs2 with hs | hs
+    · simp only [popcountN, hs, Nat.zero_add, beq_iff_eq, show ¬ ((0 : Nat) = 1) by omega, ↓reduceIte, Int.one_mul]
+      exact (krawN_even_step n w (popcountN n (s / 2)) (popcountN_le_n n (s / 2))).symm
+    · simp only [popcountN, hs, beq_self_eq_true, ↓reduceIte, Int.neg_one_mul]
+      have hkn : krawN (n + 1) w (1 + popcountN n (s / 2)) =
+          krawN n w (popcountN n (s / 2)) - (if w = 0 then 0 else krawN n (w - 1) (popcountN n (s / 2))) := by
+        rw [krawN]
+        have hne : 1 + popcountN n (s / 2) ≠ 0 := by omega
+        have hsub : 1 + popcountN n (s / 2) - 1 = popcountN n (s / 2) := by omega
+        rw [ite_eq_right hne, hsub]
+      rw [hkn]; omega
+
+private theorem krawN_19_eq : ∀ (w : Fin 20) (t : Fin 7), krawN 19 w.val t.val = kraw19 w.val t.val := by
+  decide
+
+private theorem chooseNat_19_mul : ∀ w : Fin 19, 1 ≤ w.val →
+    19 * (chooseNat 19 w.val / 19) = chooseNat 19 w.val := by
+  decide
+
+private theorem kraw19_w0 : ∀ t : Fin 7, kraw19 0 t.val = 1 := by decide
+private theorem kraw19_w19 : ∀ t : Fin 7, kraw19 19 t.val = if t.val % 2 == 0 then 1 else -1 := by decide
+private theorem kraw19_w1 : ∀ t : Fin 7, kraw19 1 t.val = 19 - 2 * (t.val : Int) := by decide
+private theorem kraw19_w18 : ∀ t : Fin 7,
+    kraw19 18 t.val = (if t.val % 2 == 0 then 1 else -1) * (19 - 2 * (t.val : Int)) := by decide
+private theorem kraw19_w2_sym : ∀ t : Fin 7,
+    kraw19 17 t.val = (if t.val % 2 == 0 then 1 else -1) * kraw19 2 t.val := by decide
+
+private theorem sum_by_weight {M : Nat} (n : Nat) (d : Nat) (g : Fin M → Int)
+    (hpop_le : ∀ i : Fin M, popcountN n i.val ≤ d ∨ g i = 0) :
+    finSumInt g = finSumInt (fun t : Fin (d + 1) =>
+      finSumInt (fun i : Fin M => if popcountN n i.val == t.val then g i else 0)) := by
+  rw [finSumInt_comm]
+  refine finSumInt_congr fun i => ?_
+  rcases hpop_le i with hle | hz
+  · let ti : Fin (d + 1) := ⟨popcountN n i.val, by omega⟩
+    have hcongr : finSumInt (fun t : Fin (d + 1) =>
+        if (popcountN n i.val == t.val) = true then g i else 0) =
+        finSumInt (fun t : Fin (d + 1) => if t = ti then g i else 0) := by
+      refine finSumInt_congr fun t => ?_
+      by_cases ht : t = ti
+      · have he : popcountN n i.val = t.val := by rw [ht]
+        simp [ht, he]
+      · have hne : popcountN n i.val ≠ t.val := fun h => ht (Fin.ext h.symm)
+        simp [ht, hne]
+    rw [hcongr, finSumInt_ite_eq]
+  · rw [hz]; symm
+    rw [finSumInt_congr (g := fun _ => 0)]
+    · exact finSumInt_zero
+    · intro t; simp
+
+private theorem all_krawTable19 {p : Int × Int × Int × Int × Int × Int × Int × Int → Bool}
+    (h : ∀ w : Nat, 1 ≤ w → w ≤ 18 → p (krawRow w) = true) :
+    krawTable19.all p = true := by
+  unfold krawTable19
+  refine List.all_eq_true.mpr fun row hrow => ?_
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hrow
+  rcases hrow with h1 | h2 | h3 | h4 | h5 | h6 | h7 | h8 | h9 |
+                    h10 | h11 | h12 | h13 | h14 | h15 | h16 | h17 | h18
+  · exact h1 ▸ h 1 (by decide) (by decide)
+  · exact h2 ▸ h 2 (by decide) (by decide)
+  · exact h3 ▸ h 3 (by decide) (by decide)
+  · exact h4 ▸ h 4 (by decide) (by decide)
+  · exact h5 ▸ h 5 (by decide) (by decide)
+  · exact h6 ▸ h 6 (by decide) (by decide)
+  · exact h7 ▸ h 7 (by decide) (by decide)
+  · exact h8 ▸ h 8 (by decide) (by decide)
+  · exact h9 ▸ h 9 (by decide) (by decide)
+  · exact h10 ▸ h 10 (by decide) (by decide)
+  · exact h11 ▸ h 11 (by decide) (by decide)
+  · exact h12 ▸ h 12 (by decide) (by decide)
+  · exact h13 ▸ h 13 (by decide) (by decide)
+  · exact h14 ▸ h 14 (by decide) (by decide)
+  · exact h15 ▸ h 15 (by decide) (by decide)
+  · exact h16 ▸ h 16 (by decide) (by decide)
+  · exact h17 ▸ h 17 (by decide) (by decide)
+  · exact h18 ▸ h 18 (by decide) (by decide)
+
+private theorem layer_sum_raw_19 {f : Nat → Int}
+    (hsym : ∀ x < 2 ^ 19, f (rot19Mask x) = f x)
+    (hdeg : HasDegreeLe 19 6 f)
+    {w : Nat} (hw : w ≤ 19) :
+    64 * finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == w then f x.val else 0) =
+      walshA19 f 0 * (chooseNat 19 w : Int) +
+      19 * (orbitWalshSum19 f 1 * kraw19 w 1 +
+            orbitWalshSum19 f 2 * kraw19 w 2 +
+            orbitWalshSum19 f 3 * kraw19 w 3 +
+            orbitWalshSum19 f 4 * kraw19 w 4 +
+            orbitWalshSum19 f 5 * kraw19 w 5 +
+            orbitWalshSum19 f 6 * kraw19 w 6) := by
+  obtain ⟨hzero, _, hexp⟩ := walsh_exists_and_eq hdeg
+  have hstep1 : 64 * finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == w then f x.val else 0) =
+      finSumInt (fun u : Fin (2 ^ 19) => walshA19 f u.val * krawN 19 w (popcountN 19 u.val)) := by
+    calc 64 * finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == w then f x.val else 0)
+        = finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == w then 64 * f x.val else 0) := by
+          rw [← finSumInt_mul_left]
+          exact finSumInt_congr fun x => by split <;> simp
+      _ = finSumInt (fun x : Fin (2 ^ 19) =>
+            finSumInt (fun u : Fin (2 ^ 19) =>
+              walshA19 f u.val * (if popcountN 19 x.val == w then chiN 19 u.val x.val else 0))) := by
+          refine finSumInt_congr fun x => ?_
+          by_cases hx : popcountN 19 x.val = w
+          · simp only [hx, beq_self_eq_true, ↓reduceIte, hexp x.val x.isLt]
+          · simp only [hx, beq_iff_eq, ↓reduceIte, Int.mul_zero]
+            exact (finSumInt_zero (n := 2 ^ 19)).symm
+      _ = finSumInt (fun u : Fin (2 ^ 19) =>
+            walshA19 f u.val * finSumInt (fun x : Fin (2 ^ 19) =>
+              if popcountN 19 x.val == w then chiN 19 u.val x.val else 0)) := by
+          rw [finSumInt_comm]
+          exact finSumInt_congr fun u => finSumInt_mul_left _ _
+      _ = finSumInt (fun u : Fin (2 ^ 19) => walshA19 f u.val * krawN 19 w (popcountN 19 u.val)) :=
+          finSumInt_congr fun u => by rw [krawN_sum]
+  rw [hstep1]
+  have hwt := sum_by_weight 19 6
+    (fun u : Fin (2 ^ 19) => walshA19 f u.val * krawN 19 w (popcountN 19 u.val))
+    (fun u => by
+      by_cases h : popcountN 19 u.val ≤ 6
+      · exact Or.inl h
+      · exact Or.inr (by rw [hzero u.val (by omega), Int.zero_mul]))
+  rw [hwt]
+  have hterm : ∀ t : Fin 7,
+      finSumInt (fun u : Fin (2 ^ 19) =>
+        if popcountN 19 u.val == t.val then walshA19 f u.val * krawN 19 w (popcountN 19 u.val) else 0) =
+      finSumInt (fun u : Fin (2 ^ 19) =>
+        if popcountN 19 u.val == t.val then walshA19 f u.val else 0) * kraw19 w t.val := by
+    intro t
+    rw [← finSumInt_mul_right]
+    refine finSumInt_congr fun u => ?_
+    by_cases hu : popcountN 19 u.val = t.val
+    · simp only [hu, beq_self_eq_true, ↓reduceIte, krawN_19_eq ⟨w, by omega⟩ t]
+    · simp [hu]
+  rw [finSumInt_congr hterm, finSumInt_7]
+  have h0 : finSumInt (fun u : Fin (2 ^ 19) =>
+      if popcountN 19 u.val == 0 then walshA19 f u.val else 0) = walshA19 f 0 := by
+    rw [← finSumInt_ite_eq (0 : Fin (2 ^ 19)) (walshA19 f 0)]
+    refine finSumInt_congr fun u => ?_
+    by_cases hu : u = 0
+    · subst hu; rw [ite_eq_left rfl]; simp [show popcountN 19 0 = 0 by decide]
+    · have hne : popcountN 19 u.val ≠ 0 := fun hp => hu (Fin.ext (popcountN_eq_zero_imp 19 u.val u.isLt hp))
+      rw [ite_eq_right hu]; simp [hne]
+  have h_orb : ∀ t : Nat, 1 ≤ t → t ≤ 6 →
+      finSumInt (fun u : Fin (2 ^ 19) =>
+        if popcountN 19 u.val == t then walshA19 f u.val else 0) = 19 * orbitWalshSum19 f t := by
+    intro t h1 h6
+    exact orbit_sum_eq_19 (fun _ hx => walshA19_rot19 hsym hx) h1 (by omega)
+  dsimp only
+  rw [h0, h_orb 1 (by omega) (by omega), h_orb 2 (by omega) (by omega),
+      h_orb 3 (by omega) (by omega), h_orb 4 (by omega) (by omega),
+      h_orb 5 (by omega) (by omega), h_orb 6 (by omega) (by omega)]
+  have hk0 : kraw19 w 0 = (chooseNat 19 w : Int) := by
+    unfold kraw19 kraw19Aux; simp [hw]
+  rw [hk0]; grind
+
+private theorem c19_step8_two_profiles
+    (k s18 : Nat) (ki A1 A2 A3 A4 A5 A6 s2 s17 : Int)
+    (hk_cast : (k : Int) = ki)
+    (hk_nat123 : k = 1 ∨ k = 2 ∨ k = 3)
+    (hs18_nat01 : s18 = 0 ∨ s18 = 1)
+    (hA6_box : -52 ≤ A6 ∧ A6 ≤ 52)
+    (hA5_box : -52 ≤ A5 ∧ A5 ≤ 52)
+    (hA4_eq : A4 = ki - 8 * (1 + (s18 : Int)) - 2 * A6)
+    (hA2_eq : A2 = 8 * (1 + (s18 : Int)) - 2 * ki + A6)
+    (hA3_eq : A3 = -8 * (1 - (s18 : Int)) - 2 * A5)
+    (hA1_eq : A1 = 8 * (1 - (s18 : Int)) + A5)
+    (hexc_nn : 0 ≤ (64 * ki - 19 * ki * ki) - (-A2 + A4 - A6))
+    (hL2 : 64 * s2 = ki * 171 + A1 * kraw19 2 1 + A2 * 103 + A3 * kraw19 2 3 + A4 * 51 + A5 * kraw19 2 5 + A6 * 15)
+    (hL17 : 64 * s17 = ki * 171 + A1 * kraw19 17 1 + A2 * kraw19 17 2 + A3 * kraw19 17 3 + A4 * kraw19 17 4 + A5 * kraw19 17 5 + A6 * kraw19 17 6)
+    (hb2 : 0 ≤ s2 ∧ s2 ≤ 9)
+    (hb17 : 0 ≤ s17 ∧ s17 ≤ 9)
+    (hvalid : isValidC19Profile k s18 A6 A5 = true)
+    (hbox : checkAllC19ProfilesInBox = true) :
+    (k = 1 ∧ s18 = 1 ∧ A1 = 0 ∧ A2 = -3 ∧ A3 = 0 ∧ A4 = 19 ∧ A5 = 0 ∧ A6 = -17) ∨
+    (k = 2 ∧ s18 = 1 ∧ A1 = 0 ∧ A2 = -6 ∧ A3 = 0 ∧ A4 = 22 ∧ A5 = 0 ∧ A6 = -18) := by
+  have hk2_1 : kraw19 2 1 = 135 := by decide
+  have hk2_3 : kraw19 2 3 = 75 := by decide
+  have hk2_5 : kraw19 2 5 = 31 := by decide
+  have hk17_1 : kraw19 17 1 = -135 := by decide
+  have hk17_2 : kraw19 17 2 = 103 := by decide
+  have hk17_3 : kraw19 17 3 = -75 := by decide
+  have hk17_4 : kraw19 17 4 = 51 := by decide
+  have hk17_5 : kraw19 17 5 = -31 := by decide
+  have hk17_6 : kraw19 17 6 = 15 := by decide
+  rw [hk2_1, hk2_3, hk2_5] at hL2
+  rw [hk17_1, hk17_2, hk17_3, hk17_4, hk17_5, hk17_6] at hL17
+  have hw2_eq : ki * 171 + A2 * 103 + A4 * 51 + A6 * 15 = 32 * (s2 + s17) := by omega
+  have hmem_range : ∀ z : Int, -52 ≤ z → z ≤ 52 →
+      z ∈ (List.range 105).map (fun i => Int.ofNat i - 52) := by
+    intro z hlo hhi
+    rw [List.mem_map]
+    refine ⟨(z + 52).toNat, List.mem_range.mpr (by omega), ?_⟩
+    change ((z + 52).toNat : Int) - 52 = z
+    omega
+  unfold checkAllC19ProfilesInBox at hbox
+  dsimp only at hbox
+  have hk_mem : k ∈ [1, 2, 3] := by rcases hk_nat123 with h | h | h <;> simp [h]
+  have hs_mem : s18 ∈ [0, 1] := by rcases hs18_nat01 with h | h <;> simp [h]
+  have h1 := List.all_eq_true.mp hbox k hk_mem
+  have h2 := List.all_eq_true.mp h1 s18 hs_mem
+  have h3 := List.all_eq_true.mp h2 A6 (hmem_range A6 hA6_box.1 hA6_box.2)
+  change (let A4' : Int := (k : Int) - 8 * (1 + (s18 : Int)) - 2 * A6
+          let A2' : Int := 8 * (1 + (s18 : Int)) - 2 * (k : Int) + A6
+          let exc' : Int := (64 * (k : Int) - 19 * (k : Int) * (k : Int)) - (-A2' + A4' - A6)
+          let w2Even' : Int := (k : Int) * 171 + A2' * 103 + A4' * 51 + A6 * 15
+          if exc' < 0 || w2Even' % 32 != 0 || w2Even' < 0 || w2Even' > 32 * 18 then true
+          else ((List.range 105).map (fun i => Int.ofNat i - 52)).all fun A5' =>
+            isValidC19Profile k s18 A6 A5' ==
+              ((k == 1 && s18 == 1 && A6 == -17 && A5' == 0) ||
+               (k == 2 && s18 == 1 && A6 == -18 && A5' == 0))) = true at h3
+  rw [hk_cast, ← hA4_eq, ← hA2_eq] at h3
+  dsimp only at h3
+  have hguard_false :
+      (((64 * ki - 19 * ki * ki) - (-A2 + A4 - A6) < 0 ||
+        (ki * 171 + A2 * 103 + A4 * 51 + A6 * 15) % 32 != 0 ||
+        ki * 171 + A2 * 103 + A4 * 51 + A6 * 15 < 0 ||
+        ki * 171 + A2 * 103 + A4 * 51 + A6 * 15 > 32 * 18) = false) := by
+    rw [hw2_eq]
+    have hmod : ((32 * (s2 + s17)) % 32 != 0) = false := by
+      have : (32 * (s2 + s17)) % 32 = 0 := by omega
+      simp [this]
+    have hnn : decide (32 * (s2 + s17) < 0) = false := decide_eq_false (by omega)
+    have hle : decide (32 * (s2 + s17) > 32 * 18) = false := decide_eq_false (by omega)
+    have hne : decide ((64 * ki - 19 * ki * ki) - (-A2 + A4 - A6) < 0) = false :=
+      decide_eq_false (Int.not_lt.mpr hexc_nn)
+    rw [hne, hmod, hnn, hle]; rfl
+  rw [hguard_false] at h3
+  simp only [Bool.false_eq_true, ↓reduceIte] at h3
+  have h4 := List.all_eq_true.mp h3 A5 (hmem_range A5 hA5_box.1 hA5_box.2)
+  rw [hvalid] at h4
+  have h4' : ((k == 1 && s18 == 1 && A6 == -17 && A5 == 0) ||
+              (k == 2 && s18 == 1 && A6 == -18 && A5 == 0)) = true :=
+    (beq_iff_eq.mp h4).symm
+  rw [Bool.or_eq_true] at h4'
+  rcases h4' with hP2 | hP3
+  · left
+    simp only [Bool.and_eq_true, beq_iff_eq] at hP2
+    rcases hP2 with ⟨⟨⟨hk, hs⟩, h6⟩, h5⟩
+    refine ⟨hk, hs, ?_, ?_, ?_, ?_, h5, h6⟩ <;> omega
+  · right
+    simp only [Bool.and_eq_true, beq_iff_eq] at hP3
+    rcases hP3 with ⟨⟨⟨hk, hs⟩, h6⟩, h5⟩
+    refine ⟨hk, hs, ?_, ?_, ?_, ?_, h5, h6⟩ <;> omega
+
+/-- **End-to-End `C_19` Boolean-Function Profile Bridge Theorem:**
+Connects every `C_19`-invariant degree-`≤ 6` sensitivity-19 Boolean function `f` directly
+to the searched Krawtchouk box, proves `isValidC19Profile k s18 A6 A5 = true`, transfers
+the two surviving profiles from `c19_krawtchouk_only_two_profiles`, and deduces the exact
+weight-6 orbit value range and all five support bounds of `c19_p_card_and_n_bounds`. -/
+theorem c19_bool_fun_profile_classification
+    (f : Nat → Int)
+    (hbool : ∀ x < 2 ^ 19, f x = 0 ∨ f x = 1)
+    (hsym : ∀ x < 2 ^ 19, f (rot19Mask x) = f x)
+    (hf0 : f 0 = 0)
+    (hfe : ∀ i : Fin 19, f (2 ^ i.val) = 1)
+    (hdeg : HasDegreeLe 19 6 f) :
+    let k : Nat := (walshA19 f 0 / 19).toNat
+    let s18 : Nat := (f 262143).toNat
+    let A1 := orbitWalshSum19 f 1
+    let A2 := orbitWalshSum19 f 2
+    let A3 := orbitWalshSum19 f 3
+    let A4 := orbitWalshSum19 f 4
+    let A5 := orbitWalshSum19 f 5
+    let A6 := orbitWalshSum19 f 6
+    let p1 := w6OrbitCount19 f 1
+    let p2 := w6OrbitCount19 f 2
+    let n1 := w6OrbitCount19 f (-1)
+    let m2 := w6OrbitCount19 f (-2)
+    let m3 := w6OrbitCount19 f (-3)
+    let rem_exc := lowerLayerExc19 f
+    let P := p1 + p2
+    let N := n1 + m2 + m3
+    f 524287 = 0 ∧
+    walshA19 f 0 = 19 * (k : Int) ∧
+    (k = 1 ∨ k = 2 ∨ k = 3) ∧
+    (s18 = 0 ∨ s18 = 1) ∧
+    (-52 ≤ A6 ∧ A6 ≤ 52) ∧
+    (-52 ≤ A5 ∧ A5 ≤ 52) ∧
+    isValidC19Profile k s18 A6 A5 = true ∧
+    ((k = 1 ∧ s18 = 1 ∧ A1 = 0 ∧ A2 = -3 ∧ A3 = 0 ∧ A4 = 19 ∧ A5 = 0 ∧ A6 = -17) ∨
+     (k = 2 ∧ s18 = 1 ∧ A1 = 0 ∧ A2 = -6 ∧ A3 = 0 ∧ A4 = 22 ∧ A5 = 0 ∧ A6 = -18)) ∧
+    (∀ r : Fin (2 ^ 19), popcountN 19 r.val = 6 → isOrbitRep19 r.val = true →
+      -3 ≤ walshA19 f r.val ∧ walshA19 f r.val ≤ 2) ∧
+    (2 * p1 + 6 * p2 + 2 * m2 + 6 * m3 + rem_exc = 6) ∧
+    (P ≤ 3) ∧
+    (P = 1 → 16 ≤ N ∧ N ≤ 20) ∧
+    (P = 1 ∧ N = 16 → p1 = 1 ∧ p2 = 0 ∧ m2 = 2 ∧ m3 = 0 ∧ rem_exc = 0) ∧
+    (P = 2 → p1 = 2 ∧ p2 = 0 ∧ m3 = 0 ∧ m2 ≤ 1 ∧ 18 ≤ N ∧ N ≤ 20) ∧
+    (P = 3 → p1 = 3 ∧ p2 = 0 ∧ m2 = 0 ∧ m3 = 0 ∧ rem_exc = 0 ∧ 20 ≤ N ∧ N ≤ 21) := by
+  dsimp only
+  let A1 := orbitWalshSum19 f 1
+  let A2 := orbitWalshSum19 f 2
+  let A3 := orbitWalshSum19 f 3
+  let A4 := orbitWalshSum19 f 4
+  let A5 := orbitWalshSum19 f 5
+  let A6 := orbitWalshSum19 f 6
+  let ki : Int := walshA19 f 0 / 19
+  obtain ⟨hzero, hinner, _⟩ := walsh_exists_and_eq hdeg
+  -- Step 1: Weight-0 gives 19 | walshA19 f 0 and A1 + A2 + A3 + A4 + A5 + A6 = -ki.
+  have hw0_sum : finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == 0 then f x.val else 0) = 0 := by
+    rw [finSumInt_congr (g := fun _ => 0)]
+    · exact finSumInt_zero
+    · intro x
+      by_cases hp : popcountN 19 x.val = 0
+      · have hx0 := popcountN_eq_zero_imp 19 x.val x.isLt hp
+        simp [hx0, hf0]
+      · simp [hp]
+  have hL0 := layer_sum_raw_19 hsym hdeg (w := 0) (by omega)
+  rw [hw0_sum, Int.mul_zero, show (chooseNat 19 0 : Int) = 1 by decide, Int.mul_one] at hL0
+  rw [kraw19_w0 ⟨1, by omega⟩, kraw19_w0 ⟨2, by omega⟩, kraw19_w0 ⟨3, by omega⟩,
+      kraw19_w0 ⟨4, by omega⟩, kraw19_w0 ⟨5, by omega⟩, kraw19_w0 ⟨6, by omega⟩] at hL0
+  have ha0_eq : walshA19 f 0 = 19 * ki := by
+    have hmul : walshA19 f 0 = 19 * (-(A1 + A2 + A3 + A4 + A5 + A6)) := by
+      change walshA19 f 0 = 19 * (-(orbitWalshSum19 f 1 + orbitWalshSum19 f 2 + orbitWalshSum19 f 3 +
+        orbitWalshSum19 f 4 + orbitWalshSum19 f 5 + orbitWalshSum19 f 6))
+      omega
+    have hki : ki = -(A1 + A2 + A3 + A4 + A5 + A6) := by
+      dsimp only [ki]; rw [hmul, Int.mul_ediv_cancel_left _ (by omega)]
+    rw [hki]; exact hmul
+  have hsum_all : A1 + A2 + A3 + A4 + A5 + A6 = -ki := by
+    have hL0' : walshA19 f 0 + 19 * (A1 + A2 + A3 + A4 + A5 + A6) = 0 := by
+      dsimp only [A1, A2, A3, A4, A5, A6]; omega
+    omega
+  have hlayer_k : ∀ w : Nat, w ≤ 19 →
+      64 * finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == w then f x.val else 0) =
+      19 * (ki * (chooseNat 19 w : Int) +
+            A1 * kraw19 w 1 + A2 * kraw19 w 2 + A3 * kraw19 w 3 +
+            A4 * kraw19 w 4 + A5 * kraw19 w 5 + A6 * kraw19 w 6) := by
+    intro w hw
+    have h := layer_sum_raw_19 hsym hdeg hw
+    rw [ha0_eq] at h
+    dsimp only [A1, A2, A3, A4, A5, A6]; grind
+  -- Step 2: Weight-19 forces f(524287) = 0 unconditionally.
+  have hw19_sum : finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == 19 then f x.val else 0) = f 524287 := by
+    let top : Fin (2 ^ 19) := ⟨524287, by decide⟩
+    rw [← finSumInt_ite_eq top (f 524287)]
+    refine finSumInt_congr fun x => ?_
+    by_cases hp : popcountN 19 x.val = 19
+    · have htop : x = top := by
+        apply Fin.ext
+        have hc := popcountN_complement 19 x.val x.isLt
+        have := popcountN_eq_zero_imp 19 (2 ^ 19 - 1 - x.val) (by omega) (by omega)
+        have : 2 ^ 19 - 1 = 524287 := by decide
+        dsimp only [top]; omega
+      subst htop; rw [ite_eq_left rfl]; simp [top, show popcountN 19 524287 = 19 by decide]
+    · have hne : x ≠ top := fun h => hp (by rw [h]; decide)
+      rw [ite_eq_right hne]; simp [hp]
+  have hL19 := hlayer_k 19 (by omega)
+  rw [hw19_sum, show (chooseNat 19 19 : Int) = 1 by decide, Int.mul_one] at hL19
+  rw [kraw19_w19 ⟨1, by omega⟩, kraw19_w19 ⟨2, by omega⟩, kraw19_w19 ⟨3, by omega⟩,
+      kraw19_w19 ⟨4, by omega⟩, kraw19_w19 ⟨5, by omega⟩, kraw19_w19 ⟨6, by omega⟩] at hL19
+  have hf1_zero : f 524287 = 0 := c19_f_all_ones_zero (f 524287) (hbool 524287 (by decide)) ⟨_, hL19⟩
+  rw [hf1_zero, Int.mul_zero] at hL19
+  simp only [Nat.reduceMod, beq_iff_eq, show ¬ ((1 : Nat) = 0) by omega, ↓reduceIte] at hL19
+  have hsum_even : A2 + A4 + A6 = -ki := by omega
+  have hsum_odd : A1 + A3 + A5 = 0 := by omega
+  -- Step 3: Layer orbit sums s_w for w = 1..18, plus exact s_1 = 1 and s_18 = f 262143.
+  let sOrb (w : Nat) : Int :=
+    finSumInt (fun r : Fin (2 ^ 19) =>
+      if popcountN 19 r.val == w && isOrbitRep19 r.val then f r.val else 0)
+  have hlayer_orb : ∀ w : Nat, 1 ≤ w → w ≤ 18 →
+      64 * sOrb w =
+        ki * (chooseNat 19 w : Int) +
+        A1 * kraw19 w 1 + A2 * kraw19 w 2 + A3 * kraw19 w 3 +
+        A4 * kraw19 w 4 + A5 * kraw19 w 5 + A6 * kraw19 w 6 := by
+    intro w h1 h18
+    have hL := hlayer_k w (by omega)
+    rw [orbit_sum_eq_19 (fun _ hx => hsym _ hx) h1 h18] at hL
+    dsimp only [sOrb]; omega
+  have hsOrb_bounds : ∀ w : Nat, 1 ≤ w → w ≤ 18 →
+      0 ≤ sOrb w ∧ sOrb w ≤ Int.ofNat (chooseNat 19 w / 19) := by
+    intro w h1 h18
+    constructor
+    · refine finSumInt_nonneg fun r => ?_
+      split
+      · rcases hbool r.val r.isLt with h | h <;> rw [h] <;> decide
+      · omega
+    · have hle : sOrb w ≤ finSumInt (fun r : Fin (2 ^ 19) =>
+          if popcountN 19 r.val == w && isOrbitRep19 r.val then (1 : Int) else 0) := by
+        refine finSumInt_le fun r => ?_
+        split
+        · rcases hbool r.val r.isLt with h | h <;> rw [h] <;> decide
+        · omega
+      have hcnt := orbit_sum_eq_19 (g := fun _ => (1 : Int)) (fun _ _ => rfl) h1 h18
+      have htot : finSumInt (fun x : Fin (2 ^ 19) => if popcountN 19 x.val == w then (1 : Int) else 0) =
+          (chooseNat 19 w : Int) := by
+        have := krawN_sum 19 w 0
+        rw [show popcountN 19 0 = 0 by decide, krawN_19_eq ⟨w, by omega⟩ ⟨0, by omega⟩] at this
+        have h0eq : kraw19 w 0 = (chooseNat 19 w : Int) := by
+          unfold kraw19 kraw19Aux; simp [show w ≤ 19 by omega]
+        rw [h0eq] at this
+        rw [← this]
+        exact finSumInt_congr fun x => by rw [chiN_zero_left]
+      have hmul := chooseNat_19_mul ⟨w, by omega⟩ h1
+      have hmul_i : (19 : Int) * Int.ofNat (chooseNat 19 w / 19) = Int.ofNat (chooseNat 19 w) := by
+        change ((19 * (chooseNat 19 w / 19) : Nat) : Int) = ((chooseNat 19 w : Nat) : Int)
+        exact congrArg Int.ofNat hmul
+      have h19s : 19 * sOrb w ≤ 19 * Int.ofNat (chooseNat 19 w / 19) := by
+        have hcnt_tot : 19 * finSumInt (fun r : Fin (2 ^ 19) =>
+            if popcountN 19 r.val == w && isOrbitRep19 r.val then (1 : Int) else 0) =
+            Int.ofNat (chooseNat 19 w) := by
+          rw [← hcnt, htot]; rfl
+        have hmul_le : 19 * sOrb w ≤ 19 * finSumInt (fun r : Fin (2 ^ 19) =>
+            if popcountN 19 r.val == w && isOrbitRep19 r.val then (1 : Int) else 0) :=
+          Int.mul_le_mul_of_nonneg_left hle (by decide)
+        rw [hcnt_tot, ← hmul_i] at hmul_le
+        exact hmul_le
+      exact Int.le_of_mul_le_mul_left h19s (by decide)
+  have hs1_eq : sOrb 1 = 1 := by
+    let r1 : Fin (2 ^ 19) := ⟨1, by decide⟩
+    have hcongr : sOrb 1 = finSumInt (fun r : Fin (2 ^ 19) => if r = r1 then (1 : Int) else 0) := by
+      refine finSumInt_congr fun r => ?_
+      by_cases hcond : (popcountN 19 r.val == 1 && isOrbitRep19 r.val) = true
+      · have hp := (Bool.and_eq_true _ _).mp hcond
+        have heq : r = r1 := Fin.ext (unique_w1_rep r.isLt (beq_iff_eq.mp hp.1) hp.2)
+        have hf1 : f r.val = 1 := by rw [heq]; exact hfe ⟨0, by decide⟩
+        rw [ite_eq_left hcond, ite_eq_left heq, hf1]
+      · have hne : r ≠ r1 := by intro h; rw [h] at hcond; exact hcond (by decide)
+        rw [ite_eq_right hcond, ite_eq_right hne]
+    rw [hcongr, finSumInt_ite_eq]
+  have hs18_eq : sOrb 18 = f 262143 := by
+    let r18 : Fin (2 ^ 19) := ⟨262143, by decide⟩
+    have hcongr : sOrb 18 = finSumInt (fun r : Fin (2 ^ 19) => if r = r18 then f 262143 else 0) := by
+      refine finSumInt_congr fun r => ?_
+      by_cases hcond : (popcountN 19 r.val == 18 && isOrbitRep19 r.val) = true
+      · have hp := (Bool.and_eq_true _ _).mp hcond
+        have heq : r = r18 := Fin.ext (unique_w18_rep r.isLt (beq_iff_eq.mp hp.1) hp.2)
+        have hfv : f r.val = f 262143 := by rw [heq]
+        rw [ite_eq_left hcond, ite_eq_left heq, hfv]
+      · have hne : r ≠ r18 := by intro h; rw [h] at hcond; exact hcond (by decide)
+        rw [ite_eq_right hcond, ite_eq_right hne]
+    rw [hcongr, finSumInt_ite_eq]
+  have hs18_01 : f 262143 = 0 ∨ f 262143 = 1 := hbool 262143 (by decide)
+  let s18 : Nat := (f 262143).toNat
+  have hs18_cast : (s18 : Int) = f 262143 := by rcases hs18_01 with h | h <;> simp [s18, h]
+  have hs18_nat01 : s18 = 0 ∨ s18 = 1 := by rcases hs18_01 with h | h <;> simp [s18, h]
+  -- Step 4: w=1 and w=18 linear relations for A4, A2, A3, A1.
+  have hL1 := hlayer_orb 1 (by omega) (by omega)
+  rw [hs1_eq, Int.mul_one, show (chooseNat 19 1 : Int) = 19 by decide] at hL1
+  rw [kraw19_w1 ⟨1, by omega⟩, kraw19_w1 ⟨2, by omega⟩, kraw19_w1 ⟨3, by omega⟩,
+      kraw19_w1 ⟨4, by omega⟩, kraw19_w1 ⟨5, by omega⟩, kraw19_w1 ⟨6, by omega⟩] at hL1
+  have hL18 := hlayer_orb 18 (by omega) (by omega)
+  rw [hs18_eq, ← hs18_cast, show (chooseNat 19 18 : Int) = 19 by decide] at hL18
+  rw [kraw19_w18 ⟨1, by omega⟩, kraw19_w18 ⟨2, by omega⟩, kraw19_w18 ⟨3, by omega⟩,
+      kraw19_w18 ⟨4, by omega⟩, kraw19_w18 ⟨5, by omega⟩, kraw19_w18 ⟨6, by omega⟩] at hL18
+  simp only [Nat.reduceMod, beq_iff_eq, show ¬ ((1 : Nat) = 0) by omega, ↓reduceIte] at hL1 hL18
+  have hA4_eq : A4 = ki - 8 * (1 + (s18 : Int)) - 2 * A6 := by omega
+  have hA2_eq : A2 = 8 * (1 + (s18 : Int)) - 2 * ki + A6 := by omega
+  have hA3_eq : A3 = -8 * (1 - (s18 : Int)) - 2 * A5 := by omega
+  have hA1_eq : A1 = 8 * (1 - (s18 : Int)) + A5 := by omega
+  -- Step 5: Parseval positivity -> k in {1, 2, 3}, L2 <= 52, |A6|, |A5| <= 52.
+  have hsum_f_pos : 1 ≤ finSumInt (fun x : Fin (2 ^ 19) => f x.val) := by
+    have hnn : ∀ x : Fin (2 ^ 19), 0 ≤ f x.val := fun x => by
+      rcases hbool x.val x.isLt with h | h <;> rw [h] <;> decide
+    have := finSumInt_single_le hnn ⟨1, by decide⟩
+    rw [show f 1 = 1 from hfe ⟨0, by decide⟩] at this
+    exact this
+  have ha0_pos : 1 ≤ walshA19 f 0 := by
+    have h0 := hinner 0 (by decide)
+    have h0' : finSumInt (fun x : Fin (2 ^ 19) => f x.val) = 8192 * walshA19 f 0 := by
+      rw [← h0]; exact finSumInt_congr fun x => by rw [chiN_zero_left, Int.mul_one]
+    omega
+  have hki_pos : 1 ≤ ki := by omega
+  have hpars := parseval_19 hbool hdeg
+  have hpars_wt := sum_by_weight 19 6
+    (fun u : Fin (2 ^ 19) => walshA19 f u.val * walshA19 f u.val)
+    (fun u => by
+      by_cases h : popcountN 19 u.val ≤ 6
+      · exact Or.inl h
+      · exact Or.inr (by rw [hzero u.val (by omega), Int.zero_mul]))
+  rw [hpars_wt, finSumInt_7] at hpars
+  let orbSq (t : Nat) : Int :=
+    finSumInt (fun r : Fin (2 ^ 19) =>
+      if popcountN 19 r.val == t && isOrbitRep19 r.val then walshA19 f r.val * walshA19 f r.val else 0)
+  have hsq_orb : ∀ t : Nat, 1 ≤ t → t ≤ 6 →
+      finSumInt (fun u : Fin (2 ^ 19) =>
+        if popcountN 19 u.val == t then walshA19 f u.val * walshA19 f u.val else 0) = 19 * orbSq t := by
+    intro t h1 h6
+    exact orbit_sum_eq_19 (g := fun s => walshA19 f s * walshA19 f s)
+      (fun _ hx => by rw [walshA19_rot19 hsym hx]) h1 (by omega)
+  have hsq0 : finSumInt (fun u : Fin (2 ^ 19) =>
+      if popcountN 19 u.val == 0 then walshA19 f u.val * walshA19 f u.val else 0) =
+      walshA19 f 0 * walshA19 f 0 := by
+    rw [← finSumInt_ite_eq (0 : Fin (2 ^ 19)) (walshA19 f 0 * walshA19 f 0)]
+    refine finSumInt_congr fun u => ?_
+    by_cases hu : u = 0
+    · subst hu; rw [ite_eq_left rfl]; simp [show popcountN 19 0 = 0 by decide]
+    · have hne : popcountN 19 u.val ≠ 0 := fun hp => hu (Fin.ext (popcountN_eq_zero_imp 19 u.val u.isLt hp))
+      rw [ite_eq_right hu]; simp [hne]
+  dsimp only at hpars
+  rw [hsq0, hsq_orb 1 (by omega) (by omega), hsq_orb 2 (by omega) (by omega),
+      hsq_orb 3 (by omega) (by omega), hsq_orb 4 (by omega) (by omega),
+      hsq_orb 5 (by omega) (by omega), hsq_orb 6 (by omega) (by omega), ha0_eq] at hpars
+  have hL2_eq : orbSq 1 + orbSq 2 + orbSq 3 + orbSq 4 + orbSq 5 + orbSq 6 = 64 * ki - 19 * ki * ki := by
+    grind
+  have horbSq_nn : ∀ t : Nat, 0 ≤ orbSq t := fun t =>
+    finSumInt_nonneg fun r => by
+      split
+      · exact int_sq_nonneg _
+      · omega
+  have h19k2_le : 19 * ki * ki ≤ 64 * ki := by
+    have := horbSq_nn 1; have := horbSq_nn 2; have := horbSq_nn 3
+    have := horbSq_nn 4; have := horbSq_nn 5; have := horbSq_nn 6
+    omega
+  obtain ⟨hki_123, hL2_le52⟩ := c19_k_in_123 ki hki_pos h19k2_le
+  let k : Nat := ki.toNat
+  have hk_cast : (k : Int) = ki := by rcases hki_123 with h | h | h <;> simp [k, h]
+  have hk_nat123 : k = 1 ∨ k = 2 ∨ k = 3 := by rcases hki_123 with h | h | h <;> simp [k, h]
+  have habs_le_sq : ∀ t : Nat, ((orbitWalshSum19 f t).natAbs : Int) ≤ orbSq t := by
+    intro t
+    have h1 := finSumInt_natAbs_le (fun r : Fin (2 ^ 19) =>
+      if popcountN 19 r.val == t && isOrbitRep19 r.val then walshA19 f r.val else 0)
+    have h2 : finSumInt (fun r : Fin (2 ^ 19) =>
+        ((if popcountN 19 r.val == t && isOrbitRep19 r.val then walshA19 f r.val else 0).natAbs : Int)) ≤ orbSq t := by
+      refine finSumInt_le fun r => ?_
+      split
+      · exact int_natAbs_le_sq _
+      · simp
+    exact Int.le_trans h1 h2
+  have hA6_box : -52 ≤ A6 ∧ A6 ≤ 52 := by
+    have h : (A6.natAbs : Int) ≤ orbSq 6 := habs_le_sq 6
+    have := horbSq_nn 1; have := horbSq_nn 2; have := horbSq_nn 3
+    have := horbSq_nn 4; have := horbSq_nn 5
+    omega
+  have hA5_box : -52 ≤ A5 ∧ A5 ≤ 52 := by
+    have h : (A5.natAbs : Int) ≤ orbSq 5 := habs_le_sq 5
+    have := horbSq_nn 1; have := horbSq_nn 2; have := horbSq_nn 3
+    have := horbSq_nn 4; have := horbSq_nn 6
+    omega
+  -- Step 6: Excess decomposition across layers 1..6.
+  let orbExc (t : Nat) (eps : Int) : Int :=
+    finSumInt (fun r : Fin (2 ^ 19) =>
+      if popcountN 19 r.val == t && isOrbitRep19 r.val then
+        walshA19 f r.val * (walshA19 f r.val - eps)
+      else 0)
+  have horbExc_eq : ∀ t eps, orbExc t eps = orbSq t - eps * orbitWalshSum19 f t := by
+    intro t eps
+    dsimp only [orbExc, orbSq, orbitWalshSum19]
+    rw [← finSumInt_mul_left, ← finSumInt_sub]
+    refine finSumInt_congr fun r => ?_
+    split <;> grind
+  have hexc_sum :
+      orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 + orbExc 5 0 + orbExc 6 (-1) =
+        (64 * ki - 19 * ki * ki) - (-A2 + A4 - A6) := by
+    rw [horbExc_eq, horbExc_eq, horbExc_eq, horbExc_eq, horbExc_eq, horbExc_eq]
+    dsimp only [A2, A4, A6]; grind
+  have horbExc_even_nn : ∀ t eps, (eps = -1 ∨ eps = 1) → 0 ≤ orbExc t eps := fun t eps heps =>
+    finSumInt_nonneg fun r => by
+      split
+      · exact (c19_parseval_excess_nonneg_even _ eps heps).1
+      · omega
+  have hE1_eq : orbExc 1 0 = A1 * A1 := by
+    let r1 : Fin (2 ^ 19) := ⟨1, by decide⟩
+    have hA1_single : A1 = walshA19 f 1 := by
+      have hcongr : orbitWalshSum19 f 1 =
+          finSumInt (fun r : Fin (2 ^ 19) => if r = r1 then walshA19 f 1 else 0) := by
+        refine finSumInt_congr fun r => ?_
+        by_cases hcond : (popcountN 19 r.val == 1 && isOrbitRep19 r.val) = true
+        · have hp := (Bool.and_eq_true _ _).mp hcond
+          have heq : r = r1 := Fin.ext (unique_w1_rep r.isLt (beq_iff_eq.mp hp.1) hp.2)
+          have hv : r.val = 1 := congrArg Fin.val heq
+          rw [ite_eq_left hcond, ite_eq_left heq, hv]
+        · have hne : r ≠ r1 := by intro h; rw [h] at hcond; exact hcond (by decide)
+          rw [ite_eq_right hcond, ite_eq_right hne]
+      exact hcongr.trans (finSumInt_ite_eq r1 _)
+    rw [hA1_single]
+    have hcongr2 : orbExc 1 0 =
+        finSumInt (fun r : Fin (2 ^ 19) => if r = r1 then walshA19 f 1 * walshA19 f 1 else 0) := by
+      refine finSumInt_congr fun r => ?_
+      by_cases hcond : (popcountN 19 r.val == 1 && isOrbitRep19 r.val) = true
+      · have hp := (Bool.and_eq_true _ _).mp hcond
+        have heq : r = r1 := Fin.ext (unique_w1_rep r.isLt (beq_iff_eq.mp hp.1) hp.2)
+        have hv : r.val = 1 := congrArg Fin.val heq
+        rw [ite_eq_left hcond, ite_eq_left heq, hv, Int.sub_zero]
+      · have hne : r ≠ r1 := by intro h; rw [h] at hcond; exact hcond (by decide)
+        rw [ite_eq_right hcond, ite_eq_right hne]
+    exact hcongr2.trans (finSumInt_ite_eq r1 _)
+  have hE3_lb : (A3.natAbs : Int) ≤ orbExc 3 0 := by rw [horbExc_eq]; simpa [A3] using habs_le_sq 3
+  have hE5_lb : (A5.natAbs : Int) ≤ orbExc 5 0 := by rw [horbExc_eq]; simpa [A5] using habs_le_sq 5
+  have hE2_nn : 0 ≤ orbExc 2 (-1) := horbExc_even_nn 2 (-1) (Or.inl rfl)
+  have hE4_nn : 0 ≤ orbExc 4 1 := horbExc_even_nn 4 1 (Or.inr rfl)
+  have hE6_nn : 0 ≤ orbExc 6 (-1) := horbExc_even_nn 6 (-1) (Or.inl rfl)
+  have hE1_nn : 0 ≤ orbExc 1 0 := by rw [hE1_eq]; exact int_sq_nonneg _
+  have hexc_nn : 0 ≤ (64 * ki - 19 * ki * ki) - (-A2 + A4 - A6) := by
+    rw [← hexc_sum]
+    exact Int.add_nonneg
+      (Int.add_nonneg
+        (Int.add_nonneg
+          (Int.add_nonneg (Int.add_nonneg hE1_nn hE2_nn) (Int.le_trans (Int.natCast_nonneg _) hE3_lb))
+          hE4_nn)
+        (Int.le_trans (Int.natCast_nonneg _) hE5_lb))
+      hE6_nn
+  have hodd_le : A1 * A1 + (A3.natAbs : Int) + (A5.natAbs : Int) ≤
+      (64 * ki - 19 * ki * ki) - (-A2 + A4 - A6) := by
+    rw [← hexc_sum]
+    have h1 : A1 * A1 ≤ orbExc 1 0 := by rw [hE1_eq]; exact Int.le_refl _
+    have h12 : A1 * A1 ≤ orbExc 1 0 + orbExc 2 (-1) := Int.le_trans h1 (Int.le_add_of_nonneg_right hE2_nn)
+    have h123 : A1 * A1 + (A3.natAbs : Int) ≤ orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 :=
+      Int.add_le_add h12 hE3_lb
+    have h1234 : A1 * A1 + (A3.natAbs : Int) ≤ orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 :=
+      Int.le_trans h123 (Int.le_add_of_nonneg_right hE4_nn)
+    have h12345 : A1 * A1 + (A3.natAbs : Int) + (A5.natAbs : Int) ≤
+        orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 + orbExc 5 0 :=
+      Int.add_le_add h1234 hE5_lb
+    exact Int.le_trans h12345 (Int.le_add_of_nonneg_right hE6_nn)
+  -- Step 7: Show `isValidC19Profile k s18 A6 A5 = true`.
+  have hvalid : isValidC19Profile k s18 A6 A5 = true := by
+    unfold isValidC19Profile
+    dsimp only
+    change (let A4' : Int := (k : Int) - 8 * (1 + (s18 : Int)) - 2 * A6
+            let A2' : Int := 8 * (1 + (s18 : Int)) - 2 * (k : Int) + A6
+            let exc' : Int := (64 * (k : Int) - 19 * (k : Int) * (k : Int)) - (-A2' + A4' - A6)
+            if exc' < 0 then false
+            else
+              let A3' : Int := -8 * (1 - (s18 : Int)) - 2 * A5
+              let A1' : Int := 8 * (1 - (s18 : Int)) + A5
+              let oddLb' : Int := A1' * A1' + Int.ofNat A3'.natAbs + Int.ofNat A5.natAbs
+              if oddLb' > exc' then false
+              else
+                krawTable19Lit.all fun (c19w, cap, k1, k2, k3, k4, k5, k6) =>
+                  let num : Int := (k : Int) * c19w + A1' * k1 + A2' * k2 + A3' * k3 + A4' * k4 + A5 * k5 + A6 * k6
+                  if num % 64 != 0 then false
+                  else let v : Int := num / 64; 0 ≤ v && v ≤ cap) = true
+    rw [hk_cast, ← hA4_eq, ← hA2_eq, ← hA3_eq, ← hA1_eq]
+    have hnot_neg : ¬ ((64 * ki - 19 * ki * ki) - (-A2 + A4 - A6) < 0) :=
+      Int.not_lt.mpr hexc_nn
+    have hnot_odd : ¬ (A1 * A1 + Int.ofNat A3.natAbs + Int.ofNat A5.natAbs >
+        (64 * ki - 19 * ki * ki) - (-A2 + A4 - A6)) :=
+      Int.not_lt.mpr hodd_le
+    dsimp only
+    rw [ite_eq_right hnot_neg, ite_eq_right hnot_odd, c19_krawtchouk_table_exact]
+    refine all_krawTable19 fun w h1 h18 => ?_
+    dsimp only [krawRow]
+    have hLw := hlayer_orb w h1 h18
+    have hbw := hsOrb_bounds w h1 h18
+    have hnum_eq :
+        ki * Int.ofNat (chooseNat 19 w) + A1 * kraw19 w 1 + A2 * kraw19 w 2 +
+        A3 * kraw19 w 3 + A4 * kraw19 w 4 + A5 * kraw19 w 5 + A6 * kraw19 w 6 =
+        64 * sOrb w := hLw.symm
+    change (if (ki * Int.ofNat (chooseNat 19 w) + A1 * kraw19 w 1 + A2 * kraw19 w 2 +
+                A3 * kraw19 w 3 + A4 * kraw19 w 4 + A5 * kraw19 w 5 + A6 * kraw19 w 6) % 64 != 0
+            then false
+            else let v := (ki * Int.ofNat (chooseNat 19 w) + A1 * kraw19 w 1 + A2 * kraw19 w 2 +
+                A3 * kraw19 w 3 + A4 * kraw19 w 4 + A5 * kraw19 w 5 + A6 * kraw19 w 6) / 64
+                 decide (0 ≤ v) && decide (v ≤ Int.ofNat (chooseNat 19 w / 19))) = true
+    rw [hnum_eq]
+    simp only [Int.mul_emod_right, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+               Int.mul_ediv_cancel_left _ (by decide : (64 : Int) ≠ 0),
+               Bool.and_eq_true, decide_eq_true_eq]
+    exact hbw
+  -- Step 8: Transfer through `c19_krawtchouk_only_two_profiles`.
+  have hL2 := hlayer_orb 2 (by decide) (by decide)
+  have hL17 := hlayer_orb 17 (by decide) (by decide)
+  have hchoose2 : (chooseNat 19 2 : Int) = 171 := by decide
+  have hchoose17 : (chooseNat 19 17 : Int) = 171 := by decide
+  have hk2_2 : kraw19 2 2 = 103 := by decide
+  have hk2_4 : kraw19 2 4 = 51 := by decide
+  have hk2_6 : kraw19 2 6 = 15 := by decide
+  rw [hchoose2, hk2_2, hk2_4, hk2_6] at hL2
+  rw [hchoose17] at hL17
+  have hb2 := hsOrb_bounds 2 (by decide) (by decide)
+  have hb17 := hsOrb_bounds 17 (by decide) (by decide)
+  have hcap2 : chooseNat 19 2 / 19 = 9 := by decide
+  have hcap17 : chooseNat 19 17 / 19 = 9 := by decide
+  rw [hcap2] at hb2; rw [hcap17] at hb17
+  have htwo := c19_step8_two_profiles k s18 ki A1 A2 A3 A4 A5 A6 (sOrb 2) (sOrb 17)
+    hk_cast hk_nat123 hs18_nat01 hA6_box hA5_box hA4_eq hA2_eq hA3_eq hA1_eq
+    hexc_nn hL2 hL17 hb2 hb17 hvalid c19_krawtchouk_only_two_profiles
+  -- Step 9: Deduce excess = 6, weight-6 orbit range, and c19_p_card_and_n_bounds.
+  have hexc6 : orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 + orbExc 5 0 + orbExc 6 (-1) = 6 := by
+    rw [hexc_sum]
+    rcases htwo with ⟨hk, _, _, h2, _, h4, _, h6⟩ | ⟨hk, _, _, h2, _, h4, _, h6⟩
+    · have hki1 : ki = 1 := by rw [← hk_cast, hk]; rfl
+      rw [hki1, h2, h4, h6]; decide
+    · have hki2 : ki = 2 := by rw [← hk_cast, hk]; rfl
+      rw [hki2, h2, h4, h6]; decide
+  have hE6_le6 : orbExc 6 (-1) ≤ 6 := by
+    have h15 : 0 ≤ orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 + orbExc 5 0 :=
+      Int.add_nonneg
+        (Int.add_nonneg
+          (Int.add_nonneg
+            (Int.add_nonneg hE1_nn hE2_nn)
+            (Int.le_trans (Int.natCast_nonneg _) hE3_lb))
+          hE4_nn)
+        (Int.le_trans (Int.natCast_nonneg _) hE5_lb)
+    omega
+  have hw6_range : ∀ r : Fin (2 ^ 19), popcountN 19 r.val = 6 → isOrbitRep19 r.val = true →
+      -3 ≤ walshA19 f r.val ∧ walshA19 f r.val ≤ 2 := by
+    intro r hr_pop hr_rep
+    have hnn_term : ∀ u : Fin (2 ^ 19),
+        0 ≤ (if popcountN 19 u.val == 6 && isOrbitRep19 u.val then
+               walshA19 f u.val * (walshA19 f u.val - -1) else 0) := fun u => by
+      split
+      · exact (c19_parseval_excess_nonneg_even _ (-1) (Or.inl rfl)).1
+      · exact Int.le_refl 0
+    have hsingle := finSumInt_single_le hnn_term r
+    simp only [hr_pop, hr_rep, beq_self_eq_true, Bool.and_self, ↓reduceIte] at hsingle
+    have hbound : walshA19 f r.val * (walshA19 f r.val + 1) ≤ 6 := by
+      have : walshA19 f r.val - -1 = walshA19 f r.val + 1 := by omega
+      rw [this] at hsingle
+      exact Int.le_trans hsingle hE6_le6
+    have hw6b := c19_w6_excess_bounds (walshA19 f r.val)
+    constructor
+    · by_cases h : -3 ≤ walshA19 f r.val
+      · exact h
+      · have := hw6b.2.2.2.2.2 (by omega); omega
+    · by_cases h : walshA19 f r.val ≤ 2
+      · exact h
+      · have := hw6b.2.2.1 (by omega); omega
+  let w6CntInt (v : Int) : Int :=
+    finSumInt (fun r : Fin (2 ^ 19) =>
+      if popcountN 19 r.val == 6 && isOrbitRep19 r.val && walshA19 f r.val == v then 1 else 0)
+  have hw6Cnt_nn : ∀ v, 0 ≤ w6CntInt v := fun v =>
+    finSumInt_nonneg fun r => by split <;> decide
+  have hw6Cnt_cast : ∀ v, (w6OrbitCount19 f v : Int) = w6CntInt v := fun v => by
+    unfold w6OrbitCount19
+    exact Int.toNat_of_nonneg (hw6Cnt_nn v)
+  have hE6_part : orbExc 6 (-1) =
+      2 * w6CntInt 1 + 6 * w6CntInt 2 + 2 * w6CntInt (-2) + 6 * w6CntInt (-3) := by
+    dsimp only [orbExc, w6CntInt]
+    rw [← finSumInt_mul_left, ← finSumInt_mul_left, ← finSumInt_mul_left, ← finSumInt_mul_left,
+        ← finSumInt_add, ← finSumInt_add, ← finSumInt_add]
+    refine finSumInt_congr fun r => ?_
+    by_cases hcond : (popcountN 19 r.val == 6 && isOrbitRep19 r.val) = true
+    · have hp := (Bool.and_eq_true _ _).mp hcond
+      have hrg := hw6_range r (beq_iff_eq.mp hp.1) hp.2
+      have hcases : walshA19 f r.val = -3 ∨ walshA19 f r.val = -2 ∨ walshA19 f r.val = -1 ∨
+                    walshA19 f r.val = 0 ∨ walshA19 f r.val = 1 ∨ walshA19 f r.val = 2 := by omega
+      rcases hcases with hv | hv | hv | hv | hv | hv
+      all_goals rw [ite_eq_left hcond]; simp [hp.1, hp.2, hv]
+    · simp only [hcond, Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
+  have hA6_part : A6 =
+      w6CntInt 1 + 2 * w6CntInt 2 - w6CntInt (-1) - 2 * w6CntInt (-2) - 3 * w6CntInt (-3) := by
+    change orbitWalshSum19 f 6 = _
+    dsimp only [orbitWalshSum19, w6CntInt]
+    rw [← finSumInt_mul_left 2, ← finSumInt_mul_left 2, ← finSumInt_mul_left 3,
+        ← finSumInt_add, ← finSumInt_sub, ← finSumInt_sub, ← finSumInt_sub]
+    refine finSumInt_congr fun r => ?_
+    by_cases hcond : (popcountN 19 r.val == 6 && isOrbitRep19 r.val) = true
+    · have hp := (Bool.and_eq_true _ _).mp hcond
+      have hrg := hw6_range r (beq_iff_eq.mp hp.1) hp.2
+      have hcases : walshA19 f r.val = -3 ∨ walshA19 f r.val = -2 ∨ walshA19 f r.val = -1 ∨
+                    walshA19 f r.val = 0 ∨ walshA19 f r.val = 1 ∨ walshA19 f r.val = 2 := by omega
+      rcases hcases with hv | hv | hv | hv | hv | hv
+      all_goals rw [ite_eq_left hcond]; simp [hp.1, hp.2, hv]
+    · simp only [hcond, Bool.false_and, Bool.false_eq_true, ↓reduceIte]; rfl
+  have hrem_eq : (lowerLayerExc19 f : Int) =
+      orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 + orbExc 5 0 := by
+    have hraw : finSumInt (fun r : Fin (2 ^ 19) =>
+        if isOrbitRep19 r.val then
+          let w := popcountN 19 r.val
+          let a := walshA19 f r.val
+          if w == 1 || w == 3 || w == 5 then a * a
+          else if w == 2 then a * (a + 1)
+          else if w == 4 then a * (a - 1)
+          else 0
+        else 0) =
+        orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 + orbExc 5 0 := by
+      dsimp only [orbExc]
+      rw [← finSumInt_add, ← finSumInt_add, ← finSumInt_add, ← finSumInt_add]
+      refine finSumInt_congr fun r => ?_
+      by_cases hrep : isOrbitRep19 r.val = true
+      · rw [ite_eq_left hrep]
+        have hpc : ∀ (w : Nat) (a : Int),
+            (if w == 1 || w == 3 || w == 5 then a * a
+             else if w == 2 then a * (a + 1)
+             else if w == 4 then a * (a - 1) else 0) =
+            (if w == 1 then a * (a - 0) else 0) +
+            (if w == 2 then a * (a - -1) else 0) +
+            (if w == 3 then a * (a - 0) else 0) +
+            (if w == 4 then a * (a - 1) else 0) +
+            (if w == 5 then a * (a - 0) else 0) := fun w a => by
+          match w with
+          | 1 => simp
+          | 2 => simp
+          | 3 => simp
+          | 4 => simp
+          | 5 => simp
+          | 0 => simp
+          | w + 6 =>
+            have hb1 : (w + 6 == 1) = false := beq_false_of_ne (by omega)
+            have hb2 : (w + 6 == 2) = false := beq_false_of_ne (by omega)
+            have hb3 : (w + 6 == 3) = false := beq_false_of_ne (by omega)
+            have hb4 : (w + 6 == 4) = false := beq_false_of_ne (by omega)
+            have hb5 : (w + 6 == 5) = false := beq_false_of_ne (by omega)
+            rw [hb1, hb2, hb3, hb4, hb5]; rfl
+        have hres := hpc (popcountN 19 r.val) (walshA19 f r.val)
+        simp only [hrep, Bool.and_true]
+        exact hres
+      · rw [ite_eq_right hrep]
+        simp only [hrep, Bool.and_false, Bool.false_eq_true, ↓reduceIte]; rfl
+    unfold lowerLayerExc19
+    rw [hraw]
+    have h15 : 0 ≤ orbExc 1 0 + orbExc 2 (-1) + orbExc 3 0 + orbExc 4 1 + orbExc 5 0 :=
+      Int.add_nonneg
+        (Int.add_nonneg
+          (Int.add_nonneg
+            (Int.add_nonneg hE1_nn hE2_nn)
+            (Int.le_trans (Int.natCast_nonneg _) hE3_lb))
+          hE4_nn)
+        (Int.le_trans (Int.natCast_nonneg _) hE5_lb)
+    exact Int.toNat_of_nonneg h15
+  have h_exc_nat :
+      2 * w6OrbitCount19 f 1 + 6 * w6OrbitCount19 f 2 + 2 * w6OrbitCount19 f (-2) +
+      6 * w6OrbitCount19 f (-3) + lowerLayerExc19 f = 6 := by
+    have hc1 := hw6Cnt_cast 1
+    have hc2 := hw6Cnt_cast 2
+    have hcm2 := hw6Cnt_cast (-2)
+    have hcm3 := hw6Cnt_cast (-3)
+    omega
+  have h_A6_nat :
+      (w6OrbitCount19 f 1 : Int) + 2 * w6OrbitCount19 f 2 - w6OrbitCount19 f (-1) -
+      2 * w6OrbitCount19 f (-2) - 3 * w6OrbitCount19 f (-3) = -17 ∨
+      (w6OrbitCount19 f 1 : Int) + 2 * w6OrbitCount19 f 2 - w6OrbitCount19 f (-1) -
+      2 * w6OrbitCount19 f (-2) - 3 * w6OrbitCount19 f (-3) = -18 := by
+    rw [hw6Cnt_cast 1, hw6Cnt_cast 2, hw6Cnt_cast (-1), hw6Cnt_cast (-2), hw6Cnt_cast (-3), ← hA6_part]
+    rcases htwo with ⟨_, _, _, _, _, _, _, h6⟩ | ⟨_, _, _, _, _, _, _, h6⟩
+    · exact Or.inl h6
+    · exact Or.inr h6
+  have ha0_k : walshA19 f 0 = 19 * (k : Int) := by rw [hk_cast]; exact ha0_eq
+  have hbounds := c19_p_card_and_n_bounds
+    (w6OrbitCount19 f 1) (w6OrbitCount19 f 2) (w6OrbitCount19 f (-1))
+    (w6OrbitCount19 f (-2)) (w6OrbitCount19 f (-3)) (lowerLayerExc19 f)
+    h_exc_nat h_A6_nat
+  exact ⟨hf1_zero, ha0_k, hk_nat123, hs18_nat01, hA6_box, hA5_box, hvalid,
+         htwo, hw6_range, h_exc_nat, hbounds.1, hbounds.2.1, hbounds.2.2.1, hbounds.2.2.2.1,
+         hbounds.2.2.2.2⟩
+
 
 end R4C37a

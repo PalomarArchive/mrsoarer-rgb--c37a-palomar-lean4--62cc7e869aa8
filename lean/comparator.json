@@ -16,7 +16,8 @@
     "R4C37a.c19_krawtchouk_table_exact",
     "R4C37a.c19_krawtchouk_only_two_profiles",
     "R4C37a.c19_p_card_and_n_bounds",
-    "R4C37a.control_c19_tamper_slack8_admits_p4"
+    "R4C37a.control_c19_tamper_slack8_admits_p4",
+    "R4C37a.c19_bool_fun_profile_classification"
   ],
   "definition_names": [],
   "permitted_axioms": [

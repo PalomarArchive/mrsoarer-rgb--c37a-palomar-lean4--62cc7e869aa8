@@ -541,5 +541,107 @@ theorem control_c19_tamper_slack8_admits_p4 :
       (p1 : Int) + 2 * p2 - n1 - 2 * m2 - 3 * m3 = -17 ∧
       p1 + p2 = 4 := by sorry
 
+/-! ## End-to-End `C_19` Boolean-Function Profile Bridge -/
+
+/-- Cyclic 1-bit left shift on 19-bit masks: moves bit `i` to bit `(i + 1) % 19`. -/
+def rot19Mask (x : Nat) : Nat :=
+  (x % 262144) * 2 + (x / 262144) % 2
+
+/-- Iterated cyclic shift `rot19Mask^[k] x`. -/
+def rot19Pow : Nat → Nat → Nat
+  | 0, x => x
+  | k + 1, x => rot19Mask (rot19Pow k x)
+
+/-- Canonical `C_19`-orbit representative predicate: `s` is minimum in its cyclic orbit. -/
+def isOrbitRep19 (s : Nat) : Bool :=
+  (List.range 19).all fun k => s ≤ rot19Pow k s
+
+/-- Parity character `χ_s(x) = (-1)^{|s ∩ x|}` on `n`-bit masks. -/
+def chiN : Nat → Nat → Nat → Int
+  | 0, _, _ => 1
+  | n + 1, s, x =>
+      (if s % 2 == 1 && x % 2 == 1 then (-1 : Int) else 1) * chiN n (s / 2) (x / 2)
+
+/-- Integer-scaled Walsh-Fourier coefficient `a_s = (∑_x f(x) χ_s(x)) / 2^13` for `f` on `{0,1}^19`. -/
+def walshA19 (f : Nat → Int) (s : Nat) : Int :=
+  finSumInt (fun x : Fin (2 ^ 19) => f x.val * chiN 19 s x.val) / 8192
+
+/-- Sum of orbit-representative Walsh coefficients at Hamming weight `t`. -/
+def orbitWalshSum19 (f : Nat → Int) (t : Nat) : Int :=
+  finSumInt (fun r : Fin (2 ^ 19) =>
+    if popcountN 19 r.val == t && isOrbitRep19 r.val then walshA19 f r.val else 0)
+
+/-- Count of weight-6 `C_19` orbits whose scaled Walsh coefficient equals `v`. -/
+def w6OrbitCount19 (f : Nat → Int) (v : Int) : Nat :=
+  (finSumInt (fun r : Fin (2 ^ 19) =>
+    if popcountN 19 r.val == 6 && isOrbitRep19 r.val && walshA19 f r.val == v then 1 else 0)).toNat
+
+/-- Nonnegative Parseval excess contributed by layers `1..5` (with `ε = (0, -1, 0, +1, 0)`). -/
+def lowerLayerExc19 (f : Nat → Int) : Nat :=
+  (finSumInt (fun r : Fin (2 ^ 19) =>
+    if isOrbitRep19 r.val then
+      let w := popcountN 19 r.val
+      let a := walshA19 f r.val
+      if w == 1 || w == 3 || w == 5 then a * a
+      else if w == 2 then a * (a + 1)
+      else if w == 4 then a * (a - 1)
+      else 0
+    else 0)).toNat
+
+/-- **End-to-End `C_19` Boolean-Function Profile Bridge Theorem:**
+For EVERY `C_19`-invariant Boolean function `f : {0,1}^19 → {0,1}` with `f(0) = 0`,
+`f(e_i) = 1` for all `i ∈ {0..18}` (sensitivity 19), and multilinear degree `≤ 6`
+(note that by Boolean-lattice Möbius inversion, every `{0,1}`-valued function of real
+multilinear degree `≤ 6` satisfies `HasDegreeLe 19 6 f`):
+1. `f(1^19) = 0` unconditionally, `walshA19 f 0 = 19 * k`, and `(k, s_18, A_6, A_5)` lies
+   inside the searched parameter box `k ∈ {1, 2, 3}`, `s_18 ∈ {0, 1}`, `A_6, A_5 ∈ [-52, 52]`
+   and satisfies `isValidC19Profile k s_18 A_6 A_5 = true`.
+2. Applying `c19_krawtchouk_only_two_profiles`, `(k, s_18, A_1..A_6)` must equal Profile 2
+   `(1, 1, 0, -3, 0, 19, 0, -17)` or Profile 3 `(2, 1, 0, -6, 0, 22, 0, -18)`.
+3. Every weight-6 orbit representative `r` satisfies `-3 ≤ walshA19 f r ≤ 2`.
+4. Its weight-6 orbit counts `p1, p2, n1, m2, m3` (for values `1, 2, -1, -2, -3`) and
+   `rem_exc = lowerLayerExc19 f` satisfy `2*p1 + 6*p2 + 2*m2 + 6*m3 + rem_exc = 6` and
+   all five support bounds of `c19_p_card_and_n_bounds`. -/
+theorem c19_bool_fun_profile_classification
+    (f : Nat → Int)
+    (hbool : ∀ x < 2 ^ 19, f x = 0 ∨ f x = 1)
+    (hsym : ∀ x < 2 ^ 19, f (rot19Mask x) = f x)
+    (hf0 : f 0 = 0)
+    (hfe : ∀ i : Fin 19, f (2 ^ i.val) = 1)
+    (hdeg : HasDegreeLe 19 6 f) :
+    let k : Nat := (walshA19 f 0 / 19).toNat
+    let s18 : Nat := (f 262143).toNat
+    let A1 := orbitWalshSum19 f 1
+    let A2 := orbitWalshSum19 f 2
+    let A3 := orbitWalshSum19 f 3
+    let A4 := orbitWalshSum19 f 4
+    let A5 := orbitWalshSum19 f 5
+    let A6 := orbitWalshSum19 f 6
+    let p1 := w6OrbitCount19 f 1
+    let p2 := w6OrbitCount19 f 2
+    let n1 := w6OrbitCount19 f (-1)
+    let m2 := w6OrbitCount19 f (-2)
+    let m3 := w6OrbitCount19 f (-3)
+    let rem_exc := lowerLayerExc19 f
+    let P := p1 + p2
+    let N := n1 + m2 + m3
+    f 524287 = 0 ∧
+    walshA19 f 0 = 19 * (k : Int) ∧
+    (k = 1 ∨ k = 2 ∨ k = 3) ∧
+    (s18 = 0 ∨ s18 = 1) ∧
+    (-52 ≤ A6 ∧ A6 ≤ 52) ∧
+    (-52 ≤ A5 ∧ A5 ≤ 52) ∧
+    isValidC19Profile k s18 A6 A5 = true ∧
+    ((k = 1 ∧ s18 = 1 ∧ A1 = 0 ∧ A2 = -3 ∧ A3 = 0 ∧ A4 = 19 ∧ A5 = 0 ∧ A6 = -17) ∨
+     (k = 2 ∧ s18 = 1 ∧ A1 = 0 ∧ A2 = -6 ∧ A3 = 0 ∧ A4 = 22 ∧ A5 = 0 ∧ A6 = -18)) ∧
+    (∀ r : Fin (2 ^ 19), popcountN 19 r.val = 6 → isOrbitRep19 r.val = true →
+      -3 ≤ walshA19 f r.val ∧ walshA19 f r.val ≤ 2) ∧
+    (2 * p1 + 6 * p2 + 2 * m2 + 6 * m3 + rem_exc = 6) ∧
+    (P ≤ 3) ∧
+    (P = 1 → 16 ≤ N ∧ N ≤ 20) ∧
+    (P = 1 ∧ N = 16 → p1 = 1 ∧ p2 = 0 ∧ m2 = 2 ∧ m3 = 0 ∧ rem_exc = 0) ∧
+    (P = 2 → p1 = 2 ∧ p2 = 0 ∧ m3 = 0 ∧ m2 ≤ 1 ∧ 18 ≤ N ∧ N ≤ 20) ∧
+    (P = 3 → p1 = 3 ∧ p2 = 0 ∧ m2 = 0 ∧ m3 = 0 ∧ rem_exc = 0 ∧ 20 ≤ N ∧ N ≤ 21) := by sorry
+
 
 end R4C37a

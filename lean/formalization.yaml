@@ -3,7 +3,7 @@
 version: v0.4
 project:
   name: Unsymmetrized 9-Bit Degree-4 Missing-Pair Extremality, C_19 Krawtchouk Classification, and Packed-Limb Integer Farkas Engine for C_37a
-  description: Standalone zero-Mathlib Lean 4.35.0 formalization packaged for the Palomar Registry with a compact certificate-free PalomarChallenge.lean (545 lines) and complete proof module PalomarSolution.lean (zero external imports, zero sorry, zero native_decide, standard kernel axioms only -- propext, Classical.choice, Quot.sound). Beyond the finite proof engine (binomial Mobius inversion, exact degree-d Mobius extrapolation, integer GCD constraint tightening, packed 64-bit-limb integer Farkas refutation soundness, Kushilevitz (6, 3) sharpness control, and tamper-rejection control), the 15 compared declarations include the substantive unsymmetrized 9-bit degree-4 missing-pair extremality theorem z_2(f) <= 1 (deg4_m9_z2_le_one_poly) proved via exact integer dual certificates and symbolic S_9 coordinate-swap symmetry, its exact sharpness witness H_9 (h9_sharpness_exists), and the C_19 degree-6 sensitivity-19 Krawtchouk profile classification and support-cardinality bounds (c19_krawtchouk_table_exact, c19_krawtchouk_only_two_profiles, c19_p_card_and_n_bounds, control_c19_tamper_slack8_admits_p4).
+  description: Standalone zero-Mathlib Lean 4.35.0 formalization packaged for the Palomar Registry with a compact certificate-free PalomarChallenge.lean (647 lines) and complete proof module PalomarSolution.lean (zero external imports, zero sorry, zero native_decide, zero warnings, standard kernel axioms only -- propext, Classical.choice, Quot.sound). Beyond the finite proof engine (binomial Mobius inversion, exact degree-d Mobius extrapolation, integer GCD constraint tightening, packed 64-bit-limb integer Farkas refutation soundness, Kushilevitz (6, 3) sharpness control, and tamper-rejection control), the 16 compared declarations include the substantive unsymmetrized 9-bit degree-4 missing-pair extremality theorem z_2(f) <= 1 (deg4_m9_z2_le_one_poly) proved via exact integer dual certificates and symbolic S_9 coordinate-swap symmetry, its exact sharpness witness H_9 (h9_sharpness_exists), and the complete end-to-end C_19 degree-6 sensitivity-19 Boolean-function classification (c19_bool_fun_profile_classification) proving algebraically from the function class alone (zero 2^19 kernel enumeration) that every C_19-invariant degree-<=6 sensitivity-19 Boolean function satisfies f(1^19) = 0, falls inside the searched Krawtchouk parameter box with isValidC19Profile = true, belongs to one of the two surviving profiles (c19_krawtchouk_only_two_profiles), has every weight-6 orbit coefficient in {-3, -2, -1, 0, 1, 2}, and obeys all five support-cardinality bounds of c19_p_card_and_n_bounds.
   authors:
   - Reid Ryo Kawane
   responsible_maintainers:
@@ -26,7 +26,7 @@ sources:
   location: lean/R4C37a/ (MobiusAndFarkas.lean, Deg4Z2Data.lean, Deg4Z2AuxData.lean, Deg4Z2Theorem.lean, C19Elimination.lean)
   relationship: formalizes
   author_endorsement: participated
-  note: Standalone Palomar-packaged modules extracted directly from the C_37a Lean 4.35.0 archive with zero external imports and a 545-line certificate-free PalomarChallenge.lean.
+  note: Standalone Palomar-packaged modules extracted directly from the C_37a Lean 4.35.0 archive with zero external imports and a 647-line certificate-free PalomarChallenge.lean.
 - title: 'Optimization Constants in Mathematics: C_37a (Boolean degree-sensitivity exponent)'
   authors:
   - Terence Tao
@@ -36,7 +36,7 @@ sources:
   author_endorsement: not-contacted
   note: Problem definition and context for the degree-sensitivity frontier beating Kushilevitz's (6, 3) construction.
 status:
-  scope: Standalone zero-Mathlib Lean 4.35.0 formalization (zero imports, zero sorry, zero native_decide, standard kernel axioms only) proving all 15 compared declarations completely inside Lean 4.35.0 with no informal bridge.
+  scope: Standalone zero-Mathlib Lean 4.35.0 formalization (zero imports, zero sorry, zero native_decide, standard kernel axioms only) proving all 16 compared declarations completely inside Lean 4.35.0 with no informal bridge.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms:
@@ -148,6 +148,14 @@ status:
     - propext
     - Quot.sound
     comparator_config: comparator.json
+  - declaration: R4C37a.c19_bool_fun_profile_classification
+    file: PalomarSolution.lean
+    sorry_count: 0
+    axioms:
+    - propext
+    - Classical.choice
+    - Quot.sound
+    comparator_config: comparator.json
 automation:
   methods:
   - method: manual
@@ -157,7 +165,7 @@ automation:
     - Gemini (Antigravity)
     framework: Antigravity
     tool_setup: Zero-Mathlib Lean 4.35.0 packaged into distinct certificate-free PalomarChallenge and complete PalomarSolution modules.
-  notes: AI-assisted formalization and packaging under human direction and audit; all 15 compared declarations compile with zero external imports, zero sorry, zero native_decide, and standard kernel axioms only.
+  notes: AI-assisted formalization and packaging under human direction and audit; all 16 compared declarations compile with zero external imports, zero sorry, zero native_decide, and standard kernel axioms only.
 review:
   status: self-assessed
   notes: Not externally peer reviewed. Verified locally via Lean 4.35.0 lake build (PalomarSolution 0 errors, 0 warnings, 0 sorry), exact #print axioms per declaration, and environment-level type and transitive-definition equality against PalomarChallenge.
