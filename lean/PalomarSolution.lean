@@ -18,27 +18,44 @@ module
     "No transitive degree-5 Boolean function on {0,1}^14 has sensitivity 14."
 
   Proves (with ZERO floats, ZERO `sorry`, ZERO `axiom`, ZERO `native_decide`):
-  1. `binom_mobius_id` & `degree5_mobius_extrapolation` :
-     For ANY real/integer degree-≤ 5 multilinear polynomial `f : (Fin 14 → Bool) → Int`
-     and ANY mask `y` of Hamming weight `w ≥ 6`,
-       `f(y) = ∑_{T ⊆ y, |T| ≤ 5} (-1)^(5 - |T|) * C(w - |T| - 1, 5 - |T|) * f(T)`.
+  1. `binom_mobius_id` & `degree_mobius_extrapolation` :
+     For ANY `n ≤ 14`, `d ≤ 5`, ANY integer-valued function `f : Nat → Int` with
+     integer multilinear coefficients of degree `≤ d` (`HasDegreeLe n d f`), and
+     ANY mask `y < 2 ^ n` of Hamming weight `w = popcountN n y > d`,
+       `mobiusEval n d y f = ∑_{T ⊆ y, |T| ≤ d} (-1)^(d - |T|) * C(w - |T| - 1, d - |T|) * f(T) = f(y)`.
   2. `gcd_tighten_sound` :
-     If `g ≥ 2` divides `S` and `S + c ∈ {0, 1}`, then `c % g ∈ {0, 1}` and
-     `S / g = -(c - c % g) / g` (exact integer GCD row tightening).
+     If `g ≥ 2` and `g * Q + c ∈ {0, 1}`, then `c % g ∈ {0, 1}` and
+     `Q = -(c - c % g) / g` (exact integer GCD row tightening).
   3. **Base-`2^64` GMP-`Nat` Limb-Packed Farkas Branch-and-Bound Engine:**
      * `LimbBounded`, `limb_add`, `limb_mul` : zero-carry limb-extraction theorems.
-     * `farkas_leaf_unsat` : if `checkLeaf rows nVars fix0 fix1 mults = true`,
-       then NO `{0,1}` vector `x : Fin nVars → Bool` consistent with `(fix0, fix1)`
+       Without valid packed-row limb bounds, an understated bound can allow a carry
+       to erase a coefficient from the evaluated limb and cause the checker to
+       accept a refutation of a satisfiable system.
+     * `farkas_leaf_unsat` : requires BOTH valid packed-row limb bounds
+       (`rows.All (fun r => LimbBounded r.maxC r.posVec ∧ LimbBounded r.maxC r.negVec)`)
+       AND `checkLeaf rows nVars f0 f1 mults = true`; then NO `{0,1}` vector
+       `x : Fin nVars → Bool` satisfying the supplied fixings `RespectsFix nVars f0 f1 x`
        can satisfy all rows in `rows`.
-     * `farkas_tree_unsat` : complete branch-and-bound soundness theorem:
-       if `checkTree rows nVars fix0 fix1 tree = true`, then `rows` has NO
-       `{0,1}` solution consistent with `(fix0, fix1)`!
+     * `farkas_tree_unsat` : requires the row well-formedness check
+       `rows.allBool (checkRowWellFormed nVars) = true` AND
+       `checkTree rows nVars 0 0 tree = true` with empty initial fixings `(0, 0)`;
+       then `rows` has NO `{0,1}` solution `x : Fin nVars → Bool`.
+     * `farkas_tree_unsat_fast` / `farkas_tree_unsat_fast_split` : fast SWAR
+       variants requiring `bound` and `mask` to match the variable count `nVars`
+       (via `bound = FBASE ^ nVars`, `mask = mask48 nVars`, or the split-exponent
+       equations `n1 + n2 = nVars`, `bound = FBASE ^ n1 * FBASE ^ n2`,
+       `mask * (FBASE - 1) = (FBASE - 65536) * (bound - 1)`), together with
+       `rows.allBool (checkRowFast bound mask) = true` and
+       `checkTree rows nVars 0 0 tree = true` with empty initial fixings `(0, 0)`.
   4. **Positive & Hostile Negative Controls:**
-     * `control_kushilevitz_6_3_deg3` : Kushilevitz's exact `(6, 3)` Boolean
+     * `control_kushilevitz_6_3_exact` : Kushilevitz's exact `(6, 3)` Boolean
        function (`f(0)=0, f(e_i)=1`, degree 3, sensitivity 6) satisfies the
        exact degree-3 Möbius extrapolation identity at ALL weight `≥ 4` inputs!
-     * `control_tamper_farkas_rejected` : flipping a `>=` multiplier sign or
-       relaxing RHS is REJECTED (`checkLeaf = false`).
+     * `control_tamper_farkas_rejected` : on the fixed feasible system
+       `{x_0 ≥ 0, -x_0 ≥ -1}` (`x_0 ∈ {0, 1}`), `checkLeaf` rejects both an
+       invalid negative multiplier (`-1`) on the `≥` row and a valid positive
+       multiplier (`+1`) that fails to certify a contradiction (no original-vs-
+       relaxed RHS comparison is performed in this theorem).
 -/
 
 namespace R4C37a
@@ -489,10 +506,11 @@ private theorem finSumInt_indicator_mobius_general :
         · have hle1 : ¬ (1 + popcountN n (s / 2) ≤ j.val + 1) := by omega
           simp only [hle, hle1, ↓reduceIte]
 
-/-- **Exact Degree-`≤ d` Möbius Extrapolation Theorem (`d ≤ 5`, `n ≤ 14`):**
-For ANY degree-`≤ d` function `f : Nat → Int` on `{0, 1}^n` (`n ≤ 14, d ≤ 5`) and ANY
-mask `y < 2^n` of Hamming weight `w > d`, the exact degree-`d` Möbius formula
-reconstructs `f y` identically! -/
+/-- **Exact Degree-`≤ d` Möbius Extrapolation Theorem (`n ≤ 14`, `d ≤ 5`):**
+For any `n ≤ 14`, `d ≤ 5`, integer-valued function `f : Nat → Int` with integer
+multilinear coefficients of degree `≤ d` (`HasDegreeLe n d f`), and mask `y < 2^n`
+of Hamming weight `w > d`, the exact degree-`d` Möbius formula reconstructs `f y`
+identically! -/
 theorem degree_mobius_extrapolation {n d : Nat} (hn : n ≤ 14) (hd : d ≤ 5)
     {f : Nat → Int} (hdeg : HasDegreeLe n d f)
     {y : Nat} (hy : y < 2 ^ n) (hw : d < popcountN n y) :
@@ -1359,8 +1377,12 @@ private theorem accumTree_sound (rows : RowTree PackedRow) (nVars : Nat)
           rw [hsum]; omega
         · simp only [hlt, Bool.false_eq_true, ↓reduceIte] at hok
 
-/-- **Farkas Leaf Soundness Theorem:** If `checkLeaf rows nVars f0 f1 mults = true`,
-then NO `{0, 1}` assignment `x` consistent with `(f0, f1)` satisfies all rows in `rows`. -/
+/-- **Farkas Leaf Soundness Theorem:** Requires valid packed-row limb bounds
+(`rows.All (fun r => LimbBounded r.maxC r.posVec ∧ LimbBounded r.maxC r.negVec)`)
+so carries cannot erase coefficients from evaluated limbs, together with
+`checkLeaf rows nVars f0 f1 mults = true`. Under those hypotheses, no `{0, 1}`
+assignment `x` satisfying the supplied fixings `RespectsFix nVars f0 f1 x`
+can satisfy all rows in `rows`. -/
 theorem farkas_leaf_unsat {rows : RowTree PackedRow} {nVars f0 f1 : Nat} {mults : MultTree}
     (hwf : rows.All (fun r => LimbBounded r.maxC r.posVec ∧ LimbBounded r.maxC r.negVec))
     (hchk : checkLeaf rows nVars f0 f1 mults = true)
@@ -1472,7 +1494,9 @@ theorem farkas_tree_unsat_core {rows : RowTree PackedRow} {nVars : Nat} {tree : 
   rintro ⟨x, hsat⟩
   exact hgen tree 0 0 hchk x ⟨fun j h => by simp at h, fun j h => by simp at h⟩ hsat
 
-/-- **Complete Farkas Branch-and-Bound Soundness Theorem (general `checkRowWellFormed`):** -/
+/-- **Complete Farkas Branch-and-Bound Soundness Theorem (`checkRowWellFormed`):**
+Requires `rows.allBool (checkRowWellFormed nVars) = true` and
+`checkTree rows nVars 0 0 tree = true` with empty initial fixings `(0, 0)`. -/
 theorem farkas_tree_unsat {rows : RowTree PackedRow} {nVars : Nat} {tree : FarkasTree}
     (hwf : rows.allBool (checkRowWellFormed nVars) = true)
     (hchk : checkTree rows nVars 0 0 tree = true) :
@@ -1481,7 +1505,10 @@ theorem farkas_tree_unsat {rows : RowTree PackedRow} {nVars : Nat} {tree : Farka
   simp only [checkRowWellFormed, Bool.and_eq_true] at hr
   exact ⟨checkVecDC_sound r.maxC 7 nVars r.posVec hr.1, checkVecDC_sound r.maxC 7 nVars r.negVec hr.2⟩
 
-/-- **Complete Farkas Branch-and-Bound Soundness Theorem (`O(1)` SWAR `checkRowFast`):** -/
+/-- **Complete Farkas Branch-and-Bound Soundness Theorem (`O(1)` SWAR `checkRowFast`):**
+Requires `bound = FBASE ^ nVars` and `mask = mask48 nVars` matching the variable count
+`nVars`, together with `rows.allBool (checkRowFast bound mask) = true` and empty
+initial fixings `(0, 0)`. -/
 theorem farkas_tree_unsat_fast {rows : RowTree PackedRow} {nVars bound mask : Nat} {tree : FarkasTree}
     (hb : bound = FBASE ^ nVars) (hm : mask = mask48 nVars)
     (hwf : rows.allBool (checkRowFast bound mask) = true)
@@ -1491,7 +1518,10 @@ theorem farkas_tree_unsat_fast {rows : RowTree PackedRow} {nVars bound mask : Na
   exact farkas_tree_unsat_core
     (RowTree.All_imp (fun _ hr => checkRowFast_sound hr) (RowTree.allBool_sound hwf)) hchk
 
-/-- Split-exponent wrapper avoiding `exponent > 256` evaluator warnings on large `nVars`. -/
+/-- Split-exponent wrapper avoiding `exponent > 256` evaluator warnings on large `nVars`.
+Requires `bound` and `mask` to match `nVars` via `n1 + n2 = nVars`,
+`bound = FBASE ^ n1 * FBASE ^ n2`, and `mask * (FBASE - 1) = (FBASE - 65536) * (bound - 1)`,
+together with `rows.allBool (checkRowFast bound mask) = true` and empty initial fixings `(0, 0)`. -/
 theorem farkas_tree_unsat_fast_split {rows : RowTree PackedRow} {nVars n1 n2 bound mask : Nat}
     {tree : FarkasTree}
     (hn : n1 + n2 = nVars) (hb : bound = FBASE ^ n1 * FBASE ^ n2)
@@ -1552,9 +1582,10 @@ theorem control_kushilevitz_6_3_exact :
     (∀ i : Fin 6, kushi6 (2 ^ i.val) = 1) := by
   decide
 
-/-- **Hostile Tamper Control:** On a tiny feasible system `{x_0 ≥ 0, -x_0 ≥ -1}` (`x_0 ∈ {0, 1}`),
-both a negative multiplier on a `>=` row (`[(0, -1)]`) and a valid non-negative multiplier
-(`[(0, 1)]`) are REJECTED by `checkLeaf` (`= false`)! -/
+/-- **Hostile Tamper Control:** On the fixed feasible system `{x_0 ≥ 0, -x_0 ≥ -1}` (`x_0 ∈ {0, 1}`),
+`checkLeaf` rejects (`= false`) both an invalid negative multiplier (`-1`) on row `0` and a valid
+positive multiplier (`+1`) on row `0` that fails to certify a contradiction (no original-vs-relaxed
+RHS comparison is performed). -/
 theorem control_tamper_farkas_rejected :
     let rows : RowTree PackedRow :=
       .node ⟨false, 0, 1, 1, 0⟩ (.node ⟨false, -1, 1, 0, 1⟩ .empty .empty) .empty
@@ -4985,10 +5016,14 @@ private theorem c19_step8_two_profiles
     refine ⟨hk, hs, ?_, ?_, ?_, ?_, h5, h6⟩ <;> omega
 
 /-- **End-to-End `C_19` Boolean-Function Profile Bridge Theorem:**
-Connects every `C_19`-invariant degree-`≤ 6` sensitivity-19 Boolean function `f` directly
-to the searched Krawtchouk box, proves `isValidC19Profile k s18 A6 A5 = true`, transfers
-the two surviving profiles from `c19_krawtchouk_only_two_profiles`, and deduces the exact
-weight-6 orbit value range and all five support bounds of `c19_p_card_and_n_bounds`. -/
+Connects every `C_19`-invariant `{0,1}`-valued function `f` normalized by `f(0) = 0`,
+fully sensitive (`f(e_i) = 1` for all `i ∈ {0..18}`, sensitivity 19), and of integer
+multilinear degree `≤ 6` (`HasDegreeLe 19 6 f`) directly to the searched Krawtchouk box,
+proves `f(1^19) = 0` (the normalization `f(0) = 0` is essential because complementation
+preserves cyclic invariance, degree, and sensitivity while reversing `f(1^19)`) and
+`isValidC19Profile k s18 A6 A5 = true`, transfers the two surviving profiles from
+`c19_krawtchouk_only_two_profiles`, and deduces the exact weight-6 orbit value range and
+all five support bounds of `c19_p_card_and_n_bounds`. -/
 theorem c19_bool_fun_profile_classification
     (f : Nat → Int)
     (hbool : ∀ x < 2 ^ 19, f x = 0 ∨ f x = 1)

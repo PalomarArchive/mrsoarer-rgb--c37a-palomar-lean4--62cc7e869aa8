@@ -1,44 +1,63 @@
 /-
   PalomarChallenge.lean
-  Standalone zero-Mathlib Lean 4.35.0 formalization of exact Boolean Möbius
-  degree extrapolation, GCD row tightening, and packed-limb integer Farkas
-  refutation soundness for C_37a (degree–sensitivity frontier).
+  Statement-only target file for the standalone zero-Mathlib Lean 4.35.0
+  formalization of exact Boolean Möbius degree extrapolation, GCD row
+  tightening, and packed-limb integer Farkas refutation soundness for C_37a
+  (degree–sensitivity frontier).
 
-  Zero external imports, zero sorry, zero native_decide, standard kernel axioms only.
+  This file contains deliberate `by sorry` proof placeholders for the 16
+  compared theorem statements. The zero-`sorry`, zero-`native_decide`,
+  zero-warning, clean-build proofs live strictly in `PalomarSolution.lean`
+  (zero external imports, standard kernel axioms only).
 -/
 module
 
 @[expose] public section
 
 /-
-  R4C37a.MobiusAndFarkas — zero-Mathlib, Lean 4.35.0 core only.
+  R4C37a.MobiusAndFarkas — statement declarations extracted from the zero-Mathlib
+  Lean 4.35.0 core engine (proofs supplied in `PalomarSolution.lean`, with ZERO
+  floats, ZERO `sorry`, ZERO `axiom`, ZERO `native_decide` in `PalomarSolution.lean`).
 
-  Foundational exact-integer verification engine for the C37a Degree-14
-  Transitive Sensitivity Theorem (`#99`, certified `#103`):
-    "No transitive degree-5 Boolean function on {0,1}^14 has sensitivity 14."
-
-  Proves (with ZERO floats, ZERO `sorry`, ZERO `axiom`, ZERO `native_decide`):
-  1. `binom_mobius_id` & `degree5_mobius_extrapolation` :
-     For ANY real/integer degree-≤ 5 multilinear polynomial `f : (Fin 14 → Bool) → Int`
-     and ANY mask `y` of Hamming weight `w ≥ 6`,
-       `f(y) = ∑_{T ⊆ y, |T| ≤ 5} (-1)^(5 - |T|) * C(w - |T| - 1, 5 - |T|) * f(T)`.
+  Declares:
+  1. `binom_mobius_id` & `degree_mobius_extrapolation` :
+     For ANY `n ≤ 14`, `d ≤ 5`, ANY integer-valued function `f : Nat → Int` with
+     integer multilinear coefficients of degree `≤ d` (`HasDegreeLe n d f`), and
+     ANY mask `y < 2 ^ n` of Hamming weight `w = popcountN n y > d`,
+       `mobiusEval n d y f = ∑_{T ⊆ y, |T| ≤ d} (-1)^(d - |T|) * C(w - |T| - 1, d - |T|) * f(T) = f(y)`.
   2. `gcd_tighten_sound` :
-     If `g ≥ 2` divides `S` and `S + c ∈ {0, 1}`, then `c % g ∈ {0, 1}` and
-     `S / g = -(c - c % g) / g` (exact integer GCD row tightening).
+     If `g ≥ 2` and `g * Q + c ∈ {0, 1}`, then `c % g ∈ {0, 1}` and
+     `Q = -(c - c % g) / g` (exact integer GCD row tightening).
   3. **Base-`2^64` GMP-`Nat` Limb-Packed Farkas Branch-and-Bound Engine:**
-     * `LimbBounded`, `limb_add`, `limb_mul` : zero-carry limb-extraction theorems.
-     * `farkas_leaf_unsat` : if `checkLeaf rows nVars fix0 fix1 mults = true`,
-       then NO `{0,1}` vector `x : Fin nVars → Bool` consistent with `(fix0, fix1)`
+     * `LimbBounded` : every packed `2^64` limb is bounded by `M`. Without valid
+       limb bounds, an understated bound can allow a carry to erase a coefficient
+       from the evaluated limb and cause the checker to accept a refutation of a
+       satisfiable system.
+     * `farkas_leaf_unsat` : requires BOTH valid packed-row limb bounds
+       (`rows.All (fun r => LimbBounded r.maxC r.posVec ∧ LimbBounded r.maxC r.negVec)`)
+       AND `checkLeaf rows nVars f0 f1 mults = true`; then NO `{0,1}` vector
+       `x : Fin nVars → Bool` satisfying the supplied fixings `RespectsFix nVars f0 f1 x`
        can satisfy all rows in `rows`.
-     * `farkas_tree_unsat` : complete branch-and-bound soundness theorem:
-       if `checkTree rows nVars fix0 fix1 tree = true`, then `rows` has NO
-       `{0,1}` solution consistent with `(fix0, fix1)`!
+     * `farkas_tree_unsat` : requires the row well-formedness check
+       `rows.allBool (checkRowWellFormed nVars) = true` AND
+       `checkTree rows nVars 0 0 tree = true` with empty initial fixings `(0, 0)`;
+       then `rows` has NO `{0,1}` solution `x : Fin nVars → Bool`.
+     * `farkas_tree_unsat_fast` / `farkas_tree_unsat_fast_split` : fast SWAR
+       variants requiring `bound` and `mask` to match the variable count `nVars`
+       (via `bound = FBASE ^ nVars`, `mask = mask48 nVars`, or the split-exponent
+       equations `n1 + n2 = nVars`, `bound = FBASE ^ n1 * FBASE ^ n2`,
+       `mask * (FBASE - 1) = (FBASE - 65536) * (bound - 1)`), together with
+       `rows.allBool (checkRowFast bound mask) = true` and
+       `checkTree rows nVars 0 0 tree = true` with empty initial fixings `(0, 0)`.
   4. **Positive & Hostile Negative Controls:**
-     * `control_kushilevitz_6_3_deg3` : Kushilevitz's exact `(6, 3)` Boolean
+     * `control_kushilevitz_6_3_exact` : Kushilevitz's exact `(6, 3)` Boolean
        function (`f(0)=0, f(e_i)=1`, degree 3, sensitivity 6) satisfies the
        exact degree-3 Möbius extrapolation identity at ALL weight `≥ 4` inputs!
-     * `control_tamper_farkas_rejected` : flipping a `>=` multiplier sign or
-       relaxing RHS is REJECTED (`checkLeaf = false`).
+     * `control_tamper_farkas_rejected` : on the fixed feasible system
+       `{x_0 ≥ 0, -x_0 ≥ -1}` (`x_0 ∈ {0, 1}`), `checkLeaf` rejects both an
+       invalid negative multiplier (`-1`) on the `≥` row and a valid positive
+       multiplier (`+1`) that fails to certify a contradiction (no original-vs-
+       relaxed RHS comparison is performed in this theorem).
 -/
 
 namespace R4C37a
@@ -112,7 +131,11 @@ def HasDegreeLe (n d : Nat) (f : Nat → Int) : Prop :=
     ∀ x : Nat, x < 2 ^ n →
       f x = finSumInt (fun s : Fin (2 ^ n) => if isSubmaskN n s.val x then coef s else 0)
 
-/-- Helper: inductive proof of the weighted indicator Möbius sum for ANY `n, d, s, y` with `s ⊆ y`. -/
+/-- **Exact Degree-`≤ d` Möbius Extrapolation Theorem (`n ≤ 14`, `d ≤ 5`):**
+For any `n ≤ 14`, `d ≤ 5`, integer-valued function `f : Nat → Int` represented as
+an integer linear combination of monomial indicators of degree `≤ d`
+(`HasDegreeLe n d f`), and mask `y < 2 ^ n` with `d < popcountN n y`,
+`mobiusEval n d y f = f y`. -/
 
 theorem degree_mobius_extrapolation {n d : Nat} (hn : n ≤ 14) (hd : d ≤ 5)
     {f : Nat → Int} (hdeg : HasDegreeLe n d f)
@@ -306,6 +329,12 @@ def RespectsFix (nVars f0 f1 : Nat) (x : Fin nVars → Bool) : Prop :=
   (∀ j : Fin nVars, (f0 / (2 ^ j.val)) % 2 = 1 → x j = false) ∧
   (∀ j : Fin nVars, (f1 / (2 ^ j.val)) % 2 = 1 → x j = true)
 
+/-- **Farkas Leaf Soundness Theorem:** Requires valid packed-row limb bounds
+(`rows.All (fun r => LimbBounded r.maxC r.posVec ∧ LimbBounded r.maxC r.negVec)`)
+so carries cannot erase coefficients from evaluated limbs, together with
+`checkLeaf rows nVars f0 f1 mults = true`. Under those hypotheses, no `{0, 1}`
+assignment `x` satisfying the supplied fixings `RespectsFix nVars f0 f1 x`
+can satisfy all rows in `rows`. -/
 theorem farkas_leaf_unsat {rows : RowTree PackedRow} {nVars f0 f1 : Nat} {mults : MultTree}
     (hwf : rows.All (fun r => LimbBounded r.maxC r.posVec ∧ LimbBounded r.maxC r.negVec))
     (hchk : checkLeaf rows nVars f0 f1 mults = true)
@@ -320,17 +349,27 @@ def checkTree (rows : RowTree PackedRow) (nVars f0 f1 : Nat) : FarkasTree → Bo
       checkTree rows nVars (f0 + 2 ^ v) f1 lo &&
       checkTree rows nVars f0 (f1 + 2 ^ v) hi
 
+/-- **Farkas Tree Soundness Theorem (`checkRowWellFormed`):** Requires the row
+well-formedness check `rows.allBool (checkRowWellFormed nVars) = true` and
+`checkTree rows nVars 0 0 tree = true` with empty initial fixings `(0, 0)`. -/
 theorem farkas_tree_unsat {rows : RowTree PackedRow} {nVars : Nat} {tree : FarkasTree}
     (hwf : rows.allBool (checkRowWellFormed nVars) = true)
     (hchk : checkTree rows nVars 0 0 tree = true) :
     ¬ ∃ x : Fin nVars → Bool, rows.All (SatRow nVars x) := by sorry
 
+/-- **Fast SWAR Farkas Tree Soundness Theorem:** Requires `bound = FBASE ^ nVars`
+and `mask = mask48 nVars` matching the variable count `nVars`, together with
+`rows.allBool (checkRowFast bound mask) = true` and empty initial fixings `(0, 0)`. -/
 theorem farkas_tree_unsat_fast {rows : RowTree PackedRow} {nVars bound mask : Nat} {tree : FarkasTree}
     (hb : bound = FBASE ^ nVars) (hm : mask = mask48 nVars)
     (hwf : rows.allBool (checkRowFast bound mask) = true)
     (hchk : checkTree rows nVars 0 0 tree = true) :
     ¬ ∃ x : Fin nVars → Bool, rows.All (SatRow nVars x) := by sorry
 
+/-- **Split-Exponent Fast SWAR Farkas Tree Soundness Theorem:** Requires `bound`
+and `mask` to match `nVars` via `n1 + n2 = nVars`, `bound = FBASE ^ n1 * FBASE ^ n2`,
+and `mask * (FBASE - 1) = (FBASE - 65536) * (bound - 1)`, together with
+`rows.allBool (checkRowFast bound mask) = true` and empty initial fixings `(0, 0)`. -/
 theorem farkas_tree_unsat_fast_split {rows : RowTree PackedRow} {nVars n1 n2 bound mask : Nat}
     {tree : FarkasTree}
     (hn : n1 + n2 = nVars) (hb : bound = FBASE ^ n1 * FBASE ^ n2)
@@ -375,6 +414,10 @@ theorem control_kushilevitz_6_3_exact :
     kushi6 0 = 0 ∧
     (∀ i : Fin 6, kushi6 (2 ^ i.val) = 1) := by sorry
 
+/-- **Hostile Tamper Control:** On the fixed feasible system `{x_0 ≥ 0, -x_0 ≥ -1}`
+(`x_0 ∈ {0, 1}`), `checkLeaf` rejects both an invalid negative multiplier (`-1`)
+on row `0` and a valid positive multiplier (`+1`) on row `0` that fails to certify
+a contradiction (no original-vs-relaxed RHS comparison is tested). -/
 theorem control_tamper_farkas_rejected :
     let rows : RowTree PackedRow :=
       .node ⟨false, 0, 1, 1, 0⟩ (.node ⟨false, -1, 1, 0, 1⟩ .empty .empty) .empty
@@ -589,10 +632,13 @@ def lowerLayerExc19 (f : Nat → Int) : Nat :=
     else 0)).toNat
 
 /-- **End-to-End `C_19` Boolean-Function Profile Bridge Theorem:**
-For EVERY `C_19`-invariant Boolean function `f : {0,1}^19 → {0,1}` with `f(0) = 0`,
-`f(e_i) = 1` for all `i ∈ {0..18}` (sensitivity 19), and multilinear degree `≤ 6`
-(note that by Boolean-lattice Möbius inversion, every `{0,1}`-valued function of real
-multilinear degree `≤ 6` satisfies `HasDegreeLe 19 6 f`):
+For EVERY `C_19`-invariant `{0,1}`-valued function `f : {0,1}^19 → {0,1}` that is
+normalized by `f(0) = 0`, fully sensitive (`f(e_i) = 1` for all `i ∈ {0..18}`,
+sensitivity 19), and has integer multilinear degree `≤ 6` (`HasDegreeLe 19 6 f`;
+note that by Boolean-lattice Möbius inversion, every `{0,1}`-valued function of real
+multilinear degree `≤ 6` satisfies `HasDegreeLe 19 6 f`, and the normalization
+`f(0) = 0` is essential because complementation preserves cyclic invariance, degree,
+and sensitivity while reversing `f(1^19)`):
 1. `f(1^19) = 0` unconditionally, `walshA19 f 0 = 19 * k`, and `(k, s_18, A_6, A_5)` lies
    inside the searched parameter box `k ∈ {1, 2, 3}`, `s_18 ∈ {0, 1}`, `A_6, A_5 ∈ [-52, 52]`
    and satisfies `isValidC19Profile k s_18 A_6 A_5 = true`.
