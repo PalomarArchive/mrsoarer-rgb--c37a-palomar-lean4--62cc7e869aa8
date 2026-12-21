@@ -23,7 +23,7 @@ sources:
   authors:
   - Reid Ryo Kawane
   type: original-proof
-  relationship: formalizes
+  relationship: other
   author_endorsement: participated
   note: Mathematical results and constructive dual-certificate proofs introduced directly in this standalone Lean 4.35.0 formalization (no separate external paper); extracted and repackaged from the author's companion archive listed under related_formalizations.
 - title: 'Optimization Constants in Mathematics: C_37a (Boolean degree-sensitivity exponent)'
