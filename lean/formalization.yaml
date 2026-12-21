@@ -19,13 +19,30 @@ classification:
   - "03B35"
   - "68V15"
 sources:
-- title: Unsymmetrized 9-Bit Degree-4 Missing-Pair Extremality, C_19 Degree-6 Sensitivity-19 Classification, and Packed-Limb Integer Farkas Engine for C_37a (Original Proofs)
+- title: C_37a Transitive & Cyclic Degree-Sensitivity Lean 4.35.0 Archive (mrsoarer-rgb/c37a-deg19-transitive-lean4, v4.0.0)
   authors:
   - Reid Ryo Kawane
-  type: original-proof
-  relationship: other
+  id: https://github.com/mrsoarer-rgb/c37a-deg19-transitive-lean4
+  type: code-repository
+  relationship: adapts
   author_endorsement: participated
-  note: Mathematical results and constructive dual-certificate proofs introduced directly in this standalone Lean 4.35.0 formalization (no separate external paper); extracted and repackaged from the author's companion archive listed under related_formalizations.
+  note: >-
+    Prior presentation by the same author (tag v4.0.0, commit 96eb36612e73ce315e3d27b11bfa8150dc6889f5).
+    Fourteen of the sixteen compared declarations are extracted and standalone-repackaged from this upstream
+    archive with zero external imports: all 9 MobiusAndFarkas.lean declarations (binom_mobius_id,
+    degree_mobius_extrapolation, gcd_tighten_sound, farkas_leaf_unsat, farkas_tree_unsat,
+    farkas_tree_unsat_fast, farkas_tree_unsat_fast_split, control_kushilevitz_6_3_exact,
+    control_tamper_farkas_rejected), deg4_m9_z2_le_one_poly from Deg4Z2Theorem.lean, and all 4
+    C19Elimination.lean declarations (c19_krawtchouk_table_exact, c19_krawtchouk_only_two_profiles,
+    c19_p_card_and_n_bounds, control_c19_tamper_slack8_admits_p4). Two declarations are first presented in
+    this submission and differ from the upstream archive as follows: (1) h9_sharpness_exists reformulates
+    the upstream witness theorem h9_sharpness_certified (on concrete h9TruthTable data) as a
+    certificate-free existential statement over f : Nat -> Int and coef : Fin 512 -> Int; and
+    (2) c19_bool_fun_profile_classification is a new end-to-end algebraic bridge theorem proved directly
+    from the Boolean-function class (C_19-invariant, {0,1}-valued, f(0) = 0, sensitivity 19, HasDegreeLe 19 6 f)
+    connecting Walsh-Fourier coefficients directly to c19_krawtchouk_only_two_profiles and
+    c19_p_card_and_n_bounds without 2^19 kernel enumeration (upstream C19Elimination.lean proved those
+    Krawtchouk and Parseval-excess lemmas separately without this function-class bridge).
 - title: 'Optimization Constants in Mathematics: C_37a (Boolean degree-sensitivity exponent)'
   authors:
   - Terence Tao
@@ -38,7 +55,11 @@ related_formalizations:
 - id: https://github.com/mrsoarer-rgb/c37a-deg19-transitive-lean4
   relationship: adapts
   note: >-
-    Upstream Lean 4.35.0 archive (lean/R4C37a/: MobiusAndFarkas.lean, Deg4Z2Data.lean, Deg4Z2AuxData.lean, Deg4Z2Theorem.lean, C19Elimination.lean) from which the self-contained modules in PalomarSolution.lean and the statement-only PalomarChallenge.lean were extracted and standalone-packaged with zero external imports.
+    Upstream Lean 4.35.0 archive (tag v4.0.0; lean/R4C37a/: MobiusAndFarkas.lean, Deg4Z2Data.lean,
+    Deg4Z2AuxData.lean, Deg4Z2Theorem.lean, C19Elimination.lean) from which 14 of the 16 declarations
+    and the H_9 witness data were extracted and standalone-packaged with zero external imports;
+    h9_sharpness_exists (certificate-free existential wrapper) and c19_bool_fun_profile_classification
+    (end-to-end function-class bridge) are new in this repository.
 status:
   scope: Standalone zero-Mathlib Lean 4.35.0 formalization (PalomarSolution.lean has zero imports, zero sorry, zero native_decide, standard kernel axioms only) proving all 16 compared declarations completely inside Lean 4.35.0 with no informal bridge; PalomarChallenge.lean is the statement-only target file containing deliberate by sorry proof placeholders on those 16 declarations.
   sorry_count: 0

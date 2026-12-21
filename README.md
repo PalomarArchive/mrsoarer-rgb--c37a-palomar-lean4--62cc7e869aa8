@@ -1,6 +1,13 @@
 # C_37a Boolean Degree-Sensitivity Theorems & Integer Farkas Engine (Lean 4.35.0)
 
-Standalone zero-Mathlib Lean 4.35.0 formalization packaged for the Palomar Registry, extracted and standalone-packaged from the `C_37a` Boolean degree-sensitivity archive (`mrsoarer-rgb/c37a-deg19-transitive-lean4`).
+Standalone zero-Mathlib Lean 4.35.0 formalization packaged for the Palomar Registry, adapting and extending the author's prior `C_37a` Boolean degree-sensitivity Lean 4.35.0 archive (`mrsoarer-rgb/c37a-deg19-transitive-lean4`, tag `v4.0.0`, commit `96eb36612e73ce315e3d27b11bfa8150dc6889f5`).
+
+## Provenance: Reused vs. New in This Repository
+
+- **Adapted directly from `mrsoarer-rgb/c37a-deg19-transitive-lean4` (14 of 16 compared declarations):** All 9 declarations from `MobiusAndFarkas.lean`, `deg4_m9_z2_le_one_poly` from `Deg4Z2Theorem.lean`, and all 4 declarations from `C19Elimination.lean` are extracted and standalone-packaged here with zero external imports.
+- **First presented in this repository (2 of 16 compared declarations):**
+  1. `h9_sharpness_exists` — certificate-free existential wrapper over `f : Nat → Int` and `coef : Fin 512 → Int`, repackaging the upstream witness theorem `h9_sharpness_certified` (which referenced the concrete `h9TruthTable` constant) so `PalomarChallenge.lean` contains no certificate data.
+  2. `c19_bool_fun_profile_classification` — end-to-end algebraic bridge proved directly from the `C_19`-invariant degree-`≤ 6` sensitivity-`19` Boolean-function class (`f(0) = 0`), linking Walsh-Fourier coefficients directly to `c19_krawtchouk_only_two_profiles` and `c19_p_card_and_n_bounds` with zero `2^19` kernel enumeration (upstream `C19Elimination.lean` proved the Krawtchouk and Parseval-excess lemmas separately without this function-class bridge).
 
 - **`lean/PalomarChallenge.lean` (`693` lines):** Statement-only file containing the compact, certificate-free target definitions and the 16 compared theorem statements with deliberate `by sorry` proof placeholders (no opaque certificate blobs).
 - **`lean/PalomarSolution.lean`:** Complete proof module with zero external imports, zero `sorry`, zero `native_decide`, and zero compiler warnings.
